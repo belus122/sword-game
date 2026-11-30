@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HELL — The Sovereign's Domain</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #e9ddd6; overflow: hidden;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  #sv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* 시네마스코프 띠 (2.39:1 에 가깝게) */
+  #bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height 1.4s ease; z-index: 2; }
+  #bars i:first-child { top: 0; } #bars i:last-child { bottom: 0; }
+  #bars.on i { height: 10vh; }
+  #sub { position: fixed; left: 8%; right: 8%; bottom: 12vh; z-index: 3; text-align: center; opacity: 0; transition: opacity 0.22s;
+    font-family: Georgia, "Times New Roman", serif; font-size: clamp(17px, 2.4vw, 30px); letter-spacing: 0.05em; color: #f6ece6;
+    text-shadow: 0 0 16px rgba(160, 20, 10, 0.55), 0 2px 6px #000, 0 0 3px #000; }
+  .overlay { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+    background: #000; text-align: center; padding: 24px; }
+  #end { display: none; background: transparent; justify-content: flex-end; padding-bottom: 15vh; }
+  .tag { font-size: 12px; letter-spacing: 0.42em; text-indent: 0.42em; color: #7d625a; text-transform: uppercase; }
+  h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(26px, 5.2vw, 60px); letter-spacing: 0.22em; text-indent: 0.22em;
+    color: #b8200c; text-shadow: 0 0 34px rgba(255, 50, 10, 0.45); line-height: 1.15; }
+  button, a.btn { height: 46px; padding: 0 30px; border: 1px solid rgba(255, 70, 30, 0.45); background: rgba(255, 50, 20, 0.07); color: #f0d6cc;
+    font: inherit; font-size: 15px; letter-spacing: 0.22em; text-indent: 0.22em; cursor: pointer; transition: 0.2s; text-decoration: none;
+    display: inline-flex; align-items: center; }
+  button:hover:not(:disabled), a.btn:hover { background: rgba(255, 50, 20, 0.2); border-color: #ff5a2a; box-shadow: 0 0 22px rgba(255, 60, 20, 0.35); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #note, .hint { font-size: 12px; color: #6f5750; min-height: 1em; max-width: 560px; line-height: 1.6; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  #err { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #000; color: #8c6a60; }
+  #sound { display: none; position: fixed; right: 16px; top: 2.5vh; z-index: 4; height: 32px; font-size: 12px; letter-spacing: 0.05em; text-indent: 0; }
+  /* 뷰어 안에서 재생할 때(?embed=1)는 시작·종료 화면 없이 영상만 */
+  .embed .overlay { display: none !important; }
+  #dbg { position: fixed; left: 8px; top: 8px; z-index: 8; font: 11px/1.4 ui-monospace, Consolas, monospace; color: #9a8; pointer-events: none; }
+</style>
+</head>
+<body>
+  <canvas id="sv"></canvas>
+  <div id="bars"><i></i><i></i></div>
+  <div id="sub"></div>
+  <div id="dbg"></div>
+
+  <div id="gate" class="overlay">
+    <div class="tag">Project Hell</div>
+    <h1>THE SOVEREIGN'S<br>DOMAIN</h1>
+    <div class="hint">불러오는 중… 준비되면 바로 재생됩니다 · 약 34초 · Esc: 건너뛰기</div>
+    <div id="note"></div>
+  </div>
+  <button id="sound" type="button">클릭하면 소리와 함께 처음부터</button>
+  <div id="end" class="overlay">
+    <div class="row">
+      <button id="replay">REPLAY</button>
+      <a class="btn" href="index.html">강화검 뷰어로</a>
+    </div>
+  </div>
+  <div id="err">Three.js 또는 GSAP 를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침하세요.</div>
+
+  <!-- Three.js 전역 빌드 (기존 뷰어와 같은 버전) + 블룸 + 형상 병합 + GSAP 타임라인 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script>if (!window.THREE || !THREE.UnrealBloomPass || !window.gsap) document.getElementById('err').style.display = 'flex';</script>
+
+  <!-- 공용 약속 → 장면 모듈 → 후처리 · 소리 → 감독 -->
+  <script src="js/sovereign/sv-core.js"></script>
+  <script src="js/sovereign/sv-landscape.js"></script>
+  <script src="js/sovereign/sv-atmosphere.js"></script>
+  <script src="js/sovereign/sv-architecture.js"></script>
+  <script src="js/sovereign/sv-arm.js"></script>
+  <script src="js/sovereign/sv-ritual.js"></script>
+  <script src="js/sovereign/sv-messenger.js"></script>
+  <script src="js/sovereign/sv-hands.js"></script>
+  <script src="js/sovereign/sv-post.js"></script>
+  <script src="js/sovereign/sv-audio.js"></script>
+  <script src="js/sovereign/sv-director.js"></script>
+</body>
+</html>

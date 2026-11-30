@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>강화검 3D 뷰어</title>
+<style>
+  body { --a1: #ff6a1e; --a2: #ffb060; --deep1: #a5300f; --deep2: #5c1508; --on-accent: #1a0703; --pip-ink: #ffd9c2;
+    --glow: 255, 100, 30; --ink: #f3e6df; --mute: #a58c82; --panel: rgba(22, 12, 10, 0.78); --page: #0c0706; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--page); color: var(--ink); overflow: hidden;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  #viewer { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #viewer:active { cursor: grabbing; }
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 42%, rgba(var(--glow), 0.7), rgba(var(--glow), 0.14) 45%, transparent 70%); }
+  #flash.go { animation: flash 0.7s ease-out; }
+  #cine { position: fixed; inset: 0; width: 100%; height: 100%; display: none; z-index: 10; cursor: pointer; }
+  @keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+
+  .title { position: fixed; top: 20px; left: 24px; right: 24px; pointer-events: none; }
+  .title .row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  #lv { font-size: 40px; font-weight: 800; color: var(--a1); text-shadow: 0 0 18px rgba(var(--glow), 0.6); font-variant-numeric: tabular-nums; }
+  #name { font-size: 24px; font-weight: 700; letter-spacing: 0.02em; }
+  #desc { margin-top: 4px; color: var(--mute); font-size: 14px; }
+
+  .panel { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(620px, calc(100% - 24px));
+    padding: 12px 14px; background: var(--panel); border: 1px solid rgba(var(--glow), 0.22); border-radius: 14px; backdrop-filter: blur(8px); }
+  #pips, #pips2 { display: flex; gap: 4px; }
+  #pips { margin-bottom: 4px; }
+  #pips2 { margin-bottom: 10px; }
+  #pips2::before { content: "초월"; flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #ffd98a; }
+  .pip.hi { border-color: rgba(255, 215, 130, 0.3); }
+  .pip.hi.on { border-color: rgba(255, 215, 130, 0.75); color: #fff3d6; }
+  #tier { align-self: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+    color: var(--mute); border: 1px solid rgba(var(--glow), 0.3); background: rgba(0, 0, 0, 0.35); }
+  #tier.hi { color: #ffd98a; border-color: rgba(255, 215, 130, 0.6); box-shadow: 0 0 12px rgba(255, 200, 100, 0.25); }
+  #tier.myth { color: #1a1204; border: 0; background: linear-gradient(90deg, #ffe9a8, #ffb84a, #ffe9a8); box-shadow: 0 0 16px rgba(255, 200, 100, 0.6); }
+  .pip { flex: 1; min-width: 0; height: 30px; padding: 0; border-radius: 7px; border: 1px solid rgba(var(--glow), 0.22); background: rgba(255, 255, 255, 0.03);
+    color: var(--mute); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+  .pip.on { background: linear-gradient(180deg, var(--deep1), var(--deep2)); color: var(--pip-ink); border-color: rgba(var(--glow), 0.5); }
+  .pip.cur { box-shadow: 0 0 14px rgba(var(--glow), 0.7); color: #fff; }
+  .pip:hover { border-color: var(--a1); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.act { height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(var(--glow), 0.22); background: rgba(255, 255, 255, 0.04);
+    color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.15s; }
+  button.act:hover:not(:disabled) { border-color: var(--a1); }
+  button.act:disabled { opacity: 0.4; cursor: default; }
+  button.act.active { background: rgba(var(--glow), 0.16); border-color: rgba(var(--glow), 0.6); color: var(--pip-ink); }
+  #btn-up { flex: 1; min-width: 120px; border: 0; color: var(--on-accent); font-weight: 800;
+    background: linear-gradient(180deg, var(--a2), var(--a1)); box-shadow: 0 0 18px rgba(var(--glow), 0.45); }
+  #btn-up:disabled { background: rgba(255, 255, 255, 0.08); color: var(--mute); box-shadow: none; opacity: 0.9; }
+  .hint { margin-top: 8px; font-size: 12px; color: var(--mute); text-align: center; }
+  /* +20 지옥 컷신: 미리 불러오는 동안에는 보이지 않게 두고, 재생할 때 덮는다 */
+  #hell { position: fixed; inset: 0; z-index: 20; background: #000; visibility: hidden; opacity: 0; pointer-events: none; }
+  #hell.on { visibility: visible; opacity: 1; pointer-events: auto; }
+  #hell iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #hell-skip { position: absolute; right: 16px; top: 2.5vh; z-index: 1; padding: 6px 12px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(0, 0, 0, 0.4); color: #8d807a; font: inherit; font-size: 12px; cursor: pointer; }
+  #hell-skip:hover { color: #fff; }
+  /* +21 THE ABSOLUTE RADIANCE: 천상의 푸른빛 · 금빛 */
+  body.radiance { --a1: #ffd76a; --a2: #fff0b3; --deep1: #2b4a78; --deep2: #101c33; --on-accent: #0a0f1a; --pip-ink: #e5f5ff;
+    --glow: 145, 207, 255; --ink: #e5f0fa; --mute: #7f93ad; --panel: rgba(8, 12, 22, 0.8); --page: #05070d; }
+  body.radiance #name { letter-spacing: 0.16em; font-family: Georgia, "Times New Roman", serif; }
+  /* +22 APOSTOLOS: 청록 성소 · 진홍 · 얼음빛 · 금 */
+  body.apostolos { --a1: #ffd27a; --a2: #fff2c4; --deep1: #0f5a60; --deep2: #062a30; --on-accent: #06141a; --pip-ink: #d9ffff;
+    --glow: 25, 200, 193; --ink: #e2f6f7; --mute: #7fa9ae; --panel: rgba(4, 12, 16, 0.82); --page: #04090d; }
+  body.apostolos #name { letter-spacing: 0.3em; font-family: Georgia, "Times New Roman", serif; font-weight: 700;
+    background: linear-gradient(90deg, #ff1e36, #ffe2a6 42%, #fffaf0 50%, #dff3ff 58%, #4f9bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  body.apostolos #lv { color: #ffd27a; text-shadow: -6px 0 16px rgba(255, 30, 54, 0.6), 6px 0 16px rgba(79, 155, 255, 0.6); }
+  /* +23 ILLUSIONARY: 검정 · 흰색 · 전기 파랑 */
+  body.illusionary { --a1: #6fb4ff; --a2: #ffffff; --deep1: #12307a; --deep2: #050d2a; --on-accent: #020514; --pip-ink: #eaf2ff;
+    --glow: 31, 109, 255; --ink: #eaf2ff; --mute: #7f95c4; --panel: rgba(2, 4, 14, 0.84); --page: #02030a; }
+  body.illusionary #name { letter-spacing: 0.14em; font-family: "Arial Black", "Segoe UI Black", Impact, sans-serif; font-weight: 900; color: #fff;
+    text-shadow: -3px 0 0 rgba(31, 109, 255, 0.95), 2px 0 0 rgba(140, 190, 255, 0.5), 0 0 16px rgba(31, 109, 255, 0.7); }
+  body.illusionary #lv { color: #fff; text-shadow: -3px 0 0 rgba(31, 109, 255, 0.95), 0 0 18px rgba(31, 109, 255, 0.8); }
+  /* +24 LUCID DREAM: 보라 · 분홍 · 라벤더 */
+  body.lucid { --a1: #c9b6ff; --a2: #ff9ad8; --deep1: #3a2a7a; --deep2: #0d0828; --on-accent: #0a0620; --pip-ink: #f3edff;
+    --glow: 160, 110, 255; --ink: #f3edff; --mute: #9c8fc8; --panel: rgba(10, 6, 30, 0.84); --page: #07051a; }
+  body.lucid #name { letter-spacing: 0.3em; font-weight: 200; color: #fff; text-shadow: 0 0 22px rgba(180, 140, 255, 0.75); }
+  body.lucid #lv { color: #fff; text-shadow: 0 0 18px rgba(255, 154, 216, 0.8); }
+  #err { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; color: var(--mute); }
+</style>
+</head>
+<body class="theme-fire">
+  <canvas id="viewer"></canvas>
+  <div id="flash"></div>
+
+  <div class="title">
+    <div class="row"><span id="lv">+0</span><span id="name"></span><span id="tier"></span></div>
+    <div id="desc"></div>
+  </div>
+
+  <div class="panel">
+    <div id="pips"></div>
+    <div id="pips2"></div>
+    <div class="actions">
+      <button class="act" id="btn-down" title="한 단계 내리기">단계 ▼</button>
+      <button class="act" id="btn-up">강화하기</button>
+      <button class="act" id="btn-rot">자동 회전</button>
+      <button class="act" id="btn-exp" title="Blade / Guard / Grip / Pommel 을 분리해서 보기">분해 보기</button>
+    </div>
+    <div class="hint">드래그: 회전 · 휠 / 핀치: 확대·축소</div>
+  </div>
+
+  <canvas id="cine"></canvas>   <!-- +12~+19 강화 시의 암전 연출 -->
+  <div id="hell"><button id="hell-skip" type="button">건너뛰기 (Esc)</button></div>   <!-- +20 지옥 컷신 · +21 THE ABSOLUTE RADIANCE · +22 APOSTOLOS · +23 ILLUSIONARY -->
+
+  <div id="err">Three.js 를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침하세요.</div>
+
+  <!-- Three.js (전역 빌드: index.html 을 더블클릭해서 바로 열 수 있다) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script>if (!window.THREE) document.getElementById('err').style.display = 'flex';</script>
+  <!-- 검 모델 모듈 (GLB 로 교체 가능) → 뷰어 -->
+  <script src="js/radiance/ar-sword.js"></script>   <!-- +21 신검 (컷신과 같은 모델) -->
+  <script src="js/apostolos/ap-sword.js"></script>  <!-- +22 사도검 (컷신과 같은 모델) -->
+  <script src="js/illusionary/il-sword.js"></script> <!-- +23 환상검 (컷신과 같은 모델) -->
+  <script src="js/lucid/ld-sword.js"></script>       <!-- +24 자각몽의 양날검 (컷신과 같은 모델) -->
+  <script src="js/sword-model.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

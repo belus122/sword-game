@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>+24 — LUCID DREAM</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #efe8ff; overflow: hidden;
+    font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif; }
+  #ld { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* 시네마스코프 띠 (30초부터 — 첫 30초는 화면 전체를 쓰는 프레젠테이션) */
+  #bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height 1.6s ease; z-index: 2; }
+  #bars i:first-child { top: 0; } #bars i:last-child { bottom: 0; }
+  #bars.on i { height: 8.5vh; }
+  /* 화면 가운데의 글자: 얇은 고딕체 · 부드러운 페이드뿐 */
+  #say { position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5em; pointer-events: none; text-align: center; padding: 0 6vw;
+    font-family: "Pretendard", "Segoe UI Light", "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;      /* 영문은 얇은 서체, 한글은 뒤의 글꼴로 */
+    font-weight: 200; font-size: clamp(18px, 2.5vw, 40px); letter-spacing: 0.14em; color: #fff; text-shadow: 0 0 28px rgba(190, 150, 255, 0.35); }
+  #say div { opacity: 0; min-height: 1.3em; word-break: keep-all; }
+  #say div:empty { display: none; }
+  #l2.echo { text-shadow: 0.09em 0.03em 0 rgba(255, 255, 255, 0.1), -0.07em -0.02em 0 rgba(255, 190, 240, 0.08), 0 0 28px rgba(190, 150, 255, 0.35); }   /* 이미 읽은 문장의 잔상 */
+  #fin { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: 0;
+    font-weight: 100; font-size: clamp(30px, 6.4vw, 104px); letter-spacing: 0.42em; text-indent: 0.42em; color: #fff; text-shadow: 0 0 40px rgba(180, 140, 255, 0.55); white-space: nowrap; }
+  #sig { position: fixed; left: 0; right: 0; bottom: 9vh; z-index: 3; text-align: center; pointer-events: none; opacity: 0;
+    font: 400 clamp(10px, 0.95vw, 14px)/1 "Courier New", Consolas, monospace; letter-spacing: 0.5em; text-indent: 0.5em; color: #8f86b8; }
+  .overlay { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at 30% 30%, #2a1050 0%, transparent 60%), radial-gradient(ellipse at 72% 70%, #4a1444 0%, transparent 55%), #07051a; }
+  #end { display: none; background: transparent; justify-content: flex-end; padding-bottom: 12vh; }
+  .tag { font-size: 12px; letter-spacing: 0.5em; text-indent: 0.5em; color: #a48fe0; text-transform: uppercase; }
+  h1 { margin: 0; font-weight: 100; font-size: clamp(28px, 6.4vw, 88px); letter-spacing: 0.36em; text-indent: 0.36em; line-height: 1.15; color: #fff; text-shadow: 0 0 40px rgba(180, 140, 255, 0.5); }
+  h1 small { display: block; font-size: 0.17em; letter-spacing: 0.6em; text-indent: 0.6em; margin-top: 1.4em; font-weight: 300; color: #c9b6ff; text-shadow: none; }
+  button, a.btn { height: 44px; padding: 0 30px; border: 1px solid rgba(201, 182, 255, 0.45); border-radius: 22px; background: rgba(143, 91, 255, 0.12); color: #f3edff; font: inherit; font-size: 15px; font-weight: 300;
+    letter-spacing: 0.24em; text-indent: 0.24em; cursor: pointer; transition: 0.25s; text-decoration: none; display: inline-flex; align-items: center; }
+  button:hover:not(:disabled), a.btn:hover { background: rgba(143, 91, 255, 0.32); border-color: #fff; box-shadow: 0 0 26px rgba(170, 120, 255, 0.55); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .q button { height: 30px; padding: 0 14px; font-size: 12px; letter-spacing: 0.08em; text-indent: 0; border-color: rgba(201, 182, 255, 0.2); color: #9c8fc8; }
+  .q button.on { border-color: #fff; color: #fff; }
+  .hint { font-size: 12px; color: #8377ad; max-width: 620px; line-height: 1.6; min-height: 1em; font-weight: 300; }
+  #skip { display: none; position: fixed; right: 16px; top: 2.5vh; z-index: 4; height: 32px; padding: 0 14px; font-size: 12px; letter-spacing: 0.05em; text-indent: 0; background: rgba(0, 0, 0, 0.35); color: #c9b6ff; }
+  #err { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #000; color: #9c8fc8; }
+  #dbg { position: fixed; left: 8px; top: 8px; z-index: 8; font: 11px/1.4 ui-monospace, Consolas, monospace; color: #cbd; pointer-events: none; }
+  .embed .overlay, .embed #skip { display: none !important; }
+</style>
+</head>
+<body>
+  <canvas id="ld"></canvas>
+  <div id="bars"><i></i><i></i></div>
+  <div id="say"><div id="l1"></div><div id="l2"></div></div>
+  <div id="fin">LUCID DREAM</div>
+  <div id="sig">NO SIGNAL<span id="cur">_</span></div>
+  <div id="dbg"></div>
+  <button id="skip" type="button">건너뛰기 (Esc)</button>
+
+  <div id="gate" class="overlay">
+    <div class="tag">+24 Enhancement</div>
+    <h1>LUCID DREAM<small>자각몽</small></h1>
+    <button id="start" disabled>불러오는 중…</button>
+    <div class="row q">
+      <button data-q="auto" class="on">자동</button><button data-q="high">High</button><button data-q="medium">Medium</button><button data-q="low">Low</button>
+    </div>
+    <div class="hint">5분 · 소리와 함께 · Esc: 건너뛰기</div>
+    <div class="hint" id="note"></div>
+  </div>
+  <div id="end" class="overlay">
+    <div class="row"><button id="replay">다시 보기</button><a class="btn" href="index.html">강화검 뷰어로</a></div>
+  </div>
+  <div id="err">Three.js 를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침하세요.</div>
+
+  <!-- Three.js 전역 빌드 (뷰어 · +20 ~ +23 컷신과 같은 버전) + 후처리 + 형상 병합 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+  <script>if (!window.THREE || !THREE.UnrealBloomPass || !THREE.ShaderPass || !THREE.BufferGeometryUtils) document.getElementById('err').style.display = 'flex';</script>
+
+  <!-- +23 의 공용 부품(보간 · 별무리 · 먼지 · 텍스처)을 그대로 쓴다 → +24 공용 → 플레이어 → 양날검 → 꿈길 → 자각몽 → 천체 구조물 → 카메라 → 후처리 → 소리 → 감독 -->
+  <script src="js/illusionary/il-core.js"></script>
+  <script src="js/lucid/ld-core.js"></script>
+  <script src="js/lucid/ld-player.js"></script>
+  <script src="js/lucid/ld-sword.js"></script>
+  <script src="js/lucid/ld-way.js"></script>
+  <script src="js/lucid/ld-passage.js"></script>
+  <script src="js/lucid/ld-lucid.js"></script>
+  <script src="js/lucid/ld-guardian.js"></script>
+  <script src="js/lucid/ld-camera.js"></script>
+  <script src="js/lucid/ld-post.js"></script>
+  <script src="js/lucid/ld-audio.js"></script>
+  <script src="js/lucid/ld-director.js"></script>
+</body>
+</html>

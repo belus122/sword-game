@@ -1,0 +1,36 @@
+# 의존성
+node_modules/
+
+# 빌드 결과물
+dist/
+build/
+out/
+.next/
+coverage/
+
+# 환경 변수 · 비밀키 · 인증정보
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+service-account*.json
+.npmrc
+
+# 배포 도구
+.vercel/
+
+# 개인 로컬 설정
+.claude/settings.local.json
+
+# 로그 · OS · 편집기
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

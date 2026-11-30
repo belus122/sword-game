@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>+21 — THE ABSOLUTE RADIANCE</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #dfe9f5; overflow: hidden;
+    font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
+  #ar { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  /* 시네마스코프 띠 */
+  #bars i { position: fixed; left: 0; right: 0; height: 0; background: #000; transition: height 1.4s ease; z-index: 2; }
+  #bars i:first-child { top: 0; } #bars i:last-child { bottom: 0; }
+  #bars.on i { height: 9vh; }
+  /* 마지막 제목: 금빛 글자 + 푸른 빛무리 */
+  #title { position: fixed; left: 0; right: 0; bottom: 15vh; z-index: 3; text-align: center; pointer-events: none; opacity: 0; transform: translateY(14px);
+    transition: opacity 1.6s ease, transform 2.4s cubic-bezier(.2, .7, .2, 1); }
+  #title.on { opacity: 1; transform: none; }
+  #title::before { content: ""; position: absolute; left: 50%; top: 50%; width: min(120vw, 1500px); height: 46vh; transform: translate(-50%, -50%); z-index: -1;
+    background: radial-gradient(ellipse at center, rgba(3, 6, 14, 0.72), rgba(3, 6, 14, 0.4) 45%, transparent 70%); }
+  #title .lv { font-family: Georgia, "Times New Roman", serif; font-size: clamp(34px, 6.4vw, 84px); line-height: 1; letter-spacing: 0.06em;
+    background: linear-gradient(180deg, #fff0b3 10%, #ffd76a 48%, #ffc43d 90%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 18px rgba(145, 207, 255, 0.75)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8)); }
+  #title .rule { width: min(46vw, 520px); height: 1px; margin: 1.6vh auto 1.8vh; background: linear-gradient(90deg, transparent, #ffd76a 30%, #e5f5ff 50%, #ffd76a 70%, transparent);
+    box-shadow: 0 0 12px rgba(145, 207, 255, 0.9); transform: scaleX(0); transition: transform 2.2s 0.3s cubic-bezier(.2, .7, .2, 1); }
+  #title.on .rule { transform: none; }
+  #title .name { font-family: Georgia, "Times New Roman", serif; font-size: clamp(17px, 3.1vw, 40px); letter-spacing: 0.72em; text-indent: 0.72em; white-space: nowrap;
+    background: linear-gradient(180deg, #fff0b3, #ffd76a 60%, #ffc43d); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 14px rgba(145, 207, 255, 0.7)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85)); transition: letter-spacing 3.2s cubic-bezier(.2, .7, .2, 1), text-indent 3.2s cubic-bezier(.2, .7, .2, 1); }
+  #title.on .name { letter-spacing: 0.34em; text-indent: 0.34em; }
+  .overlay { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; background: #05070d; text-align: center; padding: 24px; }
+  #end { display: none; background: transparent; justify-content: flex-end; padding-bottom: 15vh; }
+  .tag { font-size: 12px; letter-spacing: 0.42em; text-indent: 0.42em; color: #6f8aa8; text-transform: uppercase; }
+  h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(24px, 4.8vw, 56px); letter-spacing: 0.22em; text-indent: 0.22em; color: #ffd76a;
+    text-shadow: 0 0 30px rgba(145, 207, 255, 0.5); line-height: 1.2; }
+  button, a.btn { height: 44px; padding: 0 28px; border: 1px solid rgba(145, 207, 255, 0.45); background: rgba(145, 207, 255, 0.07); color: #e5f5ff; font: inherit; font-size: 15px;
+    letter-spacing: 0.2em; text-indent: 0.2em; cursor: pointer; transition: 0.2s; text-decoration: none; display: inline-flex; align-items: center; }
+  button:hover:not(:disabled), a.btn:hover { background: rgba(145, 207, 255, 0.2); border-color: #b7e1ff; box-shadow: 0 0 22px rgba(145, 207, 255, 0.35); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  .q button { height: 30px; padding: 0 14px; font-size: 12px; letter-spacing: 0.08em; text-indent: 0; border-color: rgba(145, 207, 255, 0.2); color: #8fa6c0; }
+  .q button.on { border-color: #ffd76a; color: #ffd76a; }
+  .hint { font-size: 12px; color: #5d728c; max-width: 560px; line-height: 1.6; min-height: 1em; }
+  #skip { display: none; position: fixed; right: 16px; top: 2.5vh; z-index: 4; height: 32px; padding: 0 12px; font-size: 12px; letter-spacing: 0.05em; text-indent: 0; background: rgba(0, 0, 0, 0.4); color: #8fa6c0; }
+  #err { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #000; color: #7d93ad; }
+  #dbg { position: fixed; left: 8px; top: 8px; z-index: 8; font: 11px/1.4 ui-monospace, Consolas, monospace; color: #9cb; pointer-events: none; }
+  .embed .overlay, .embed #skip { display: none !important; }
+</style>
+</head>
+<body>
+  <canvas id="ar"></canvas>
+  <div id="bars"><i></i><i></i></div>
+  <div id="title"><div class="lv">+21</div><div class="rule"></div><div class="name">THE ABSOLUTE RADIANCE</div></div>
+  <div id="dbg"></div>
+  <button id="skip" type="button">건너뛰기 (Esc)</button>
+
+  <div id="gate" class="overlay">
+    <div class="tag">+21 Enhancement</div>
+    <h1>THE ABSOLUTE<br>RADIANCE</h1>
+    <button id="start" disabled>불러오는 중…</button>
+    <div class="row q">
+      <button data-q="auto" class="on">자동</button><button data-q="high">High</button><button data-q="medium">Medium</button><button data-q="low">Low</button>
+    </div>
+    <div class="hint">약 93초 · 소리와 함께 · Esc: 건너뛰기</div>
+    <div class="hint" id="note"></div>
+  </div>
+  <div id="end" class="overlay">
+    <div class="row"><button id="replay">REPLAY</button><a class="btn" href="index.html">강화검 뷰어로</a></div>
+  </div>
+  <div id="err">Three.js 를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침하세요.</div>
+
+  <!-- Three.js 전역 빌드 (뷰어 · +20 컷신과 같은 버전) + 후처리 + 형상 병합 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+  <script>if (!window.THREE || !THREE.UnrealBloomPass || !THREE.ShaderPass || !THREE.BufferGeometryUtils) document.getElementById('err').style.display = 'flex';</script>
+
+  <!-- 공용 → 카메라 경로 → 검 · 마법진 · 효과 · 손 → 환경 → 소리 → 감독 -->
+  <script src="js/radiance/ar-core.js"></script>
+  <script src="js/radiance/ar-camera.js"></script>
+  <script src="js/radiance/ar-sword.js"></script>
+  <script src="js/radiance/ar-circle.js"></script>
+  <script src="js/radiance/ar-fx.js"></script>
+  <script src="js/radiance/ar-hands.js"></script>
+  <script src="js/radiance/ar-environment.js"></script>
+  <script src="js/radiance/ar-audio.js"></script>
+  <script src="js/radiance/ar-director.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sword-viewer",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--yes", "http-server", "magma-sword", "-p", "8741", "-c-1"],
+      "port": 8741
+    }
+  ]
+}
