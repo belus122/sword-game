@@ -24,13 +24,16 @@
   // 렌더러 / 씬 / 카메라
   // ------------------------------------------------------------------
   var canvas = document.getElementById('viewer');
-  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  var PERF = window.PERF || { low: false, pr: function (m) { return Math.min(window.devicePixelRatio || 1, m); } };
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+  var BASE_PR = PERF.pr(2), prScale = 1;                 // prScale: 프레임이 밀리면 해상도를 낮춘다 (아래 adaptRes)
+  renderer.setPixelRatio(BASE_PR);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = PERF.low ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;      // 부드러운 그림자는 모바일에서 비싸다
+  if (PERF.low) renderer.shadowMap.autoUpdate = false;  // 저사양: 그림자 지도는 두 프레임에 한 번만 다시 그린다 (frame 참고)
 
   var scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0c0706);
@@ -82,7 +85,7 @@
   var key = new THREE.DirectionalLight(0xfff4ea, 1.15);
   key.position.set(3.5, 9, 5);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(PERF.low ? 1024 : 2048, PERF.low ? 1024 : 2048);
   key.shadow.camera.left = -6; key.shadow.camera.right = 6;
   key.shadow.camera.top = 7; key.shadow.camera.bottom = -4;
   key.shadow.camera.near = 1; key.shadow.camera.far = 26;
@@ -220,6 +223,7 @@
       current = handle; level = nextLevel; theme = nextTheme;
       handle.group.position.y = -1.0;           // 검의 중심이 회전축에 오도록
       tilt.add(handle.group);
+      if (PERF.low) trimShadows(handle.group);
       var c = SwordModel.getConfig(theme, level);
       applySceneTheme(theme, c);
       runeMat.color.copy(c.glowColor).multiplyScalar(Math.min(1, c.glow));
@@ -231,6 +235,17 @@
     }).catch(function (err) {
       console.error(err);
       document.getElementById('desc').textContent = '모델을 불러오지 못했습니다: ' + err.message;
+    });
+  }
+  // 저사양: 작은 장식 조각은 그림자를 드리우지 않는다 (+19 검은 조각 130여 개가 그림자 패스에서 한 번씩 더 그려진다)
+  var _sphere = new THREE.Sphere(), _scl = new THREE.Vector3();
+  function trimShadows(root) {
+    root.updateMatrixWorld(true);
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.castShadow || !o.geometry) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      _sphere.copy(o.geometry.boundingSphere); o.getWorldScale(_scl);
+      if (_sphere.radius * Math.max(_scl.x, _scl.y, _scl.z) < 0.12) o.castShadow = false;
     });
   }
   function setLevel(next, withFx) { show(theme, next, withFx); }
@@ -301,7 +316,7 @@
   function cineFrame() {
     if (!cine.on) return;
     var t = (performance.now() - cine.start) / 1000, cv = cine.cv, w = cv.clientWidth, h = cv.clientHeight;
-    var pr = Math.min(window.devicePixelRatio || 1, 2), g = cg, i;
+    var pr = PERF.pr(2), g = cg, i;
     if (cv.width !== Math.floor(w * pr) || cv.height !== Math.floor(h * pr)) { cv.width = Math.floor(w * pr); cv.height = Math.floor(h * pr); }
     if (!cine.swapped && t >= 0.45) { cine.swapped = true; cine.onBlack(); }        // 암전된 뒤에 검을 바꾼다
     if (!cine.revealed && t >= 4.05) { cine.revealed = true; cine.onReveal(); }
@@ -552,6 +567,17 @@
   // ------------------------------------------------------------------
   // 루프
   // ------------------------------------------------------------------
+  // 해상도 자동 조절: 최근 프레임이 느리면 배율을 15%씩 낮추고(최저 0.55), 여유가 생기면 천천히 되돌린다
+  var frameMs = [], lastAdapt = 0, frameNo = 0;
+  function adaptRes(ms, now) {
+    frameMs.push(ms); if (frameMs.length > 40) frameMs.shift();
+    if (frameMs.length < 40 || now - lastAdapt < 1500) return;
+    var avg = 0; for (var i = 0; i < frameMs.length; i++) avg += frameMs[i]; avg /= frameMs.length;
+    var next = prScale;
+    if (avg > 22 && prScale > 0.55) next = Math.max(0.55, prScale * 0.85);
+    else if (avg < 14 && prScale < 1) next = Math.min(1, prScale * 1.1);
+    if (next !== prScale) { prScale = next; renderer.setPixelRatio(BASE_PR * prScale); lastAdapt = now; frameMs.length = 0; }
+  }
   function resize() {
     var w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -563,7 +589,8 @@
   }
   var clock = new THREE.Clock(), frameHooks = [];
   function frame() {
-    var dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    var raw = clock.getDelta(), dt = Math.min(raw, 0.05), t = clock.elapsedTime;
+    if (!hell.on && !state.hold) adaptRes(raw * 1000, t * 1000);
     resize();
     if (state.autoRotate) holder.rotation.y += dt * 0.5;
     holder.position.y = HOLD_Y + Math.sin(t * 1.2) * 0.06;
@@ -577,7 +604,8 @@
     for (var fi = 0; fi < frameHooks.length; fi++) frameHooks[fi](t, dt);     // 건틀릿 등 외부 모듈의 프레임 갱신
     cineFrame();
     controls.update();
-    if (!(hell.on && hell.ready)) renderer.render(scene, camera);    // 컷신 중에는 뷰어를 그리지 않는다
+    if (PERF.low && (frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+    if (!(hell.on && hell.ready) && !state.hold) renderer.render(scene, camera);    // 컷신 중 · 화면을 가리는 창이 떠 있을 때는 뷰어를 그리지 않는다
     requestAnimationFrame(frame);
   }
 

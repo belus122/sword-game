@@ -34,13 +34,14 @@
   // 렌더러 · 장면 · 카메라 · 기본 조명
   // ------------------------------------------------------------------
   var renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: false, powerPreference: 'high-performance' });
-  var DPR = Math.min(global.devicePixelRatio || 1, 1.5), quality = Q.q ? Math.max(0.3, Math.min(1.5, +Q.q)) : 1;
+  var LOW = !!(global.PERF && global.PERF.low);           // 모바일 · 저사양: 해상도와 그림자를 낮춰 시작한다
+  var DPR = global.PERF ? global.PERF.pr(1.5) : Math.min(global.devicePixelRatio || 1, 1.5), quality = Q.q ? Math.max(0.3, Math.min(1.5, +Q.q)) : (LOW ? 0.7 : 1);
   renderer.setPixelRatio(DPR * quality);
   renderer.setClearColor(0x000000, 1);
   renderer.outputEncoding = THREE.LinearEncoding;        // 톤 매핑과 감마는 후처리가 한다
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.info.autoReset = false;
   renderer.shadowMap.autoUpdate = false;                 // 그림자 지도는 한 프레임에 한 번만 (사자 레이어 패스에서 다시 그리지 않는다)
 
@@ -360,8 +361,8 @@
     lastFrameAt = now;
     if (Q.q || frameTimes.length < 45 || now - lastQualityChange < 1500) return;
     var avg = frameTimes.reduce(function (a, b) { return a + b; }, 0) / frameTimes.length;
-    if (avg > 19.5 && quality > 0.6) { setQuality(Math.max(0.6, quality * 0.85)); lastQualityChange = now; frameTimes = []; }
-    else if (avg < 12 && quality < 1) { setQuality(Math.min(1, quality * 1.1)); lastQualityChange = now; frameTimes = []; }
+    if (avg > 19.5 && quality > (LOW ? 0.45 : 0.6)) { setQuality(Math.max(LOW ? 0.45 : 0.6, quality * 0.85)); lastQualityChange = now; frameTimes = []; }
+    else if (avg < 12 && quality < (LOW ? 0.85 : 1)) { setQuality(Math.min(LOW ? 0.85 : 1, quality * 1.1)); lastQualityChange = now; frameTimes = []; }
   }
   function loop(now) {
     if (mode === 'playing') {

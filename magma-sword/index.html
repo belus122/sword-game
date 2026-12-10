@@ -146,6 +146,11 @@
   .shop-toast { position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 20px); padding: 10px 18px; border-radius: 999px; background: #111; color: #fff;
     font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: 0.2s; }
   .shop-toast.on { opacity: 1; transform: translate(-50%, 0); }
+  /* 저사양(perf.js): 움직이는 3D 위의 배경 흐림은 매 프레임 다시 계산돼 모바일에서 매우 비싸다 → 끄고 불투명도를 올린다 */
+  .perf-low .panel { backdrop-filter: none; background: rgba(14, 9, 8, 0.92); }
+  .perf-low body.radiance .panel, .perf-low body.apostolos .panel, .perf-low body.illusionary .panel, .perf-low body.lucid .panel { background: rgba(6, 8, 16, 0.94); }
+  .perf-low #shop { backdrop-filter: none; background: rgba(214, 217, 222, 0.97); }
+  .perf-low #forge { backdrop-filter: none; background: linear-gradient(160deg, rgb(22, 24, 34), rgb(8, 9, 15)); }
   /* +20 지옥 컷신: 미리 불러오는 동안에는 보이지 않게 두고, 재생할 때 덮는다 */
   #hell { position: fixed; inset: 0; z-index: 20; background: #000; visibility: hidden; opacity: 0; pointer-events: none; }
   #hell.on { visibility: visible; opacity: 1; pointer-events: auto; }
@@ -226,6 +231,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
   <script>if (!window.THREE) document.getElementById('err').style.display = 'flex';</script>
   <!-- 검 모델 모듈 (GLB 로 교체 가능) → 뷰어 -->
+  <script src="js/perf.js"></script>   <!-- 기기 성능 판단 (모바일 화질) -->
   <script src="js/radiance/ar-sword.js"></script>   <!-- +21 신검 (컷신과 같은 모델) -->
   <script src="js/apostolos/ap-sword.js"></script>  <!-- +22 사도검 (컷신과 같은 모델) -->
   <script src="js/illusionary/il-sword.js"></script> <!-- +23 환상검 (컷신과 같은 모델) -->

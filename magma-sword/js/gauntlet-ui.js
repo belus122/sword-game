@@ -15,7 +15,7 @@
   // ------------------------------------------------------------------
   var worn = null, wornId = null, fading = [], BASE_FOV = V.camera.fov;
   var lamp = new THREE.PointLight(0xffffff, 0, 6, 2);     // 건틀릿 빛 하나만 쓴다 (장착할 때마다 조명을 새로 만들지 않는다)
-  V.scene.add(lamp);
+  if (!(window.PERF && window.PERF.low)) V.scene.add(lamp);      // 저사양에서는 조명 하나도 아낀다 (모든 재질의 계산이 늘어난다)
   function syncWorn() {
     var id = Shop.getGauntlet();
     if (id === wornId) return;
@@ -107,8 +107,8 @@
   var pv = null, shown = null, yaw = 0.5, pitch = 0.12, drag = null;
   function ensurePreview() {
     if (pv) return;
-    var renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    var renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(window.PERF ? window.PERF.pr(2) : Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping;
     var scene = new THREE.Scene(); scene.background = new THREE.Color(0x07080d);
     var pmrem = new THREE.PMREMGenerator(renderer), env = new THREE.Scene();       // 결정 반사용 작은 스튜디오
@@ -169,6 +169,7 @@
     if (isOpen) return;
     Shop.close();
     isOpen = true; root.classList.add('on');
+    if (window.PERF && window.PERF.mobile) V.state.hold = true;      // 모바일: 제작소가 화면을 거의 덮으므로 뒤의 뷰어는 멈춘다 (3D 를 두 번 그리지 않게)
     sel = Shop.getGauntlet() || sel;
     render();
     try { ensurePreview(); } catch (e) { console.error(e); toast('3D 프리뷰를 만들지 못했습니다'); }
@@ -176,7 +177,7 @@
   }
   function close() {
     if (!isOpen) return;
-    isOpen = false; root.classList.remove('on');
+    isOpen = false; root.classList.remove('on'); V.state.hold = false;
     if (shown) { shown.dispose(); shown = null; }         // 닫혀 있는 동안에는 프리뷰를 그리지도 들고 있지도 않는다
   }
   openBtn.addEventListener('click', function () { isOpen ? close() : open(); });

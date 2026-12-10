@@ -72,7 +72,7 @@
     note: document.getElementById('note'), bars: document.getElementById('bars')
   };
   var renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(global.PERF ? global.PERF.pr(1.5) : Math.min(global.devicePixelRatio || 1, 1.5));
   renderer.setClearColor(0x000000);
 
   var world = Hell.buildWorld(), scene = world.scene, camera = world.camera;

@@ -16,7 +16,7 @@
   var Q = {}; location.search.slice(1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) Q[p[0]] = p[1] === undefined ? '1' : decodeURIComponent(p[1]); });
   var el = { canvas: document.getElementById('il'), gate: document.getElementById('gate'), end: document.getElementById('end'), bars: document.getElementById('bars'), title: document.getElementById('title'),
     start: document.getElementById('start'), replay: document.getElementById('replay'), skip: document.getElementById('skip'), dbg: document.getElementById('dbg'), note: document.getElementById('note') };
-  var quality = IL.QUALITY[Q.q] ? Q.q : 'high', autoQ = !IL.QUALITY[Q.q];
+  var quality = IL.QUALITY[Q.q] ? Q.q : (global.PERF && global.PERF.low ? 'low' : 'high'), autoQ = !IL.QUALITY[Q.q];
   var BUILD = IL.q = IL.QUALITY[quality];                      // 입자 · 풀의 수는 처음 화질로 만들고, 낮출 때는 그리는 수만 줄인다
 
   // ---- 렌더러 · 씬 · 카메라 ----------------------------------------

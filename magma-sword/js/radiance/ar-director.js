@@ -14,7 +14,7 @@
   var Q = {}; location.search.slice(1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) Q[p[0]] = p[1] === undefined ? '1' : decodeURIComponent(p[1]); });
   var el = { canvas: document.getElementById('ar'), gate: document.getElementById('gate'), end: document.getElementById('end'), bars: document.getElementById('bars'), title: document.getElementById('title'),
     start: document.getElementById('start'), replay: document.getElementById('replay'), skip: document.getElementById('skip'), dbg: document.getElementById('dbg'), note: document.getElementById('note') };
-  var quality = AR.QUALITY[Q.q] ? Q.q : 'high', autoQ = !AR.QUALITY[Q.q];
+  var quality = AR.QUALITY[Q.q] ? Q.q : (global.PERF && global.PERF.low ? 'low' : 'high'), autoQ = !AR.QUALITY[Q.q];
   AR.q = AR.QUALITY[quality];
 
   // ---- 렌더러 · 씬 · 카메라 ----------------------------------------

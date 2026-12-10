@@ -17,7 +17,7 @@
   var Q = {}; location.search.slice(1).split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) Q[p[0]] = p[1] === undefined ? '1' : decodeURIComponent(p[1]); });
   function $(id) { return document.getElementById(id); }
   var el = { canvas: $('ld'), gate: $('gate'), end: $('end'), bars: $('bars'), say: $('say'), l1: $('l1'), l2: $('l2'), fin: $('fin'), sig: $('sig'), cur: $('cur'), start: $('start'), replay: $('replay'), skip: $('skip'), dbg: $('dbg'), note: $('note') };
-  var quality = LD.QUALITY[Q.q] ? Q.q : 'high', autoQ = !LD.QUALITY[Q.q];
+  var quality = LD.QUALITY[Q.q] ? Q.q : (global.PERF && global.PERF.low ? 'low' : 'high'), autoQ = !LD.QUALITY[Q.q];
   var BUILD = IL.q = LD.QUALITY[quality];
 
   // ---- 렌더러 · 씬 · 카메라 ----------------------------------------
