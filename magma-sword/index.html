@@ -51,7 +51,101 @@
   #btn-up { flex: 1; min-width: 120px; border: 0; color: var(--on-accent); font-weight: 800;
     background: linear-gradient(180deg, var(--a2), var(--a1)); box-shadow: 0 0 18px rgba(var(--glow), 0.45); }
   #btn-up:disabled { background: rgba(255, 255, 255, 0.08); color: var(--mute); box-shadow: none; opacity: 0.9; }
+  #rates { margin-top: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #rates[hidden] { display: none; }
+  #rates span { display: flex; justify-content: space-between; color: var(--mute); }
+  #rates b { color: var(--ink); }
+  #rates .cur { color: var(--a1); font-weight: 800; }
+  #rates .cur b { color: var(--a1); }
+  .hint.fail { color: #ff7a6a; font-weight: 700; }
+  .hint.ok { color: var(--a1); font-weight: 700; }
   .hint { margin-top: 8px; font-size: 12px; color: var(--mute); text-align: center; }
+  /* 상점 — 화면 중앙에만 뜨는 반투명 흰 카드 (뒤의 검은 그대로 보인다) */
+  #wallet { position: fixed; top: 20px; right: 24px; display: flex; gap: 8px; font-size: 14px; font-weight: 700; pointer-events: none; }
+  #wallet span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(226, 228, 232, 0.92); color: #111; }
+  #wallet .tk { background: rgba(232, 240, 255, 0.95); color: #2a55d4; }
+  #shop { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; display: none; flex-direction: column;
+    width: min(560px, calc(100% - 24px)); max-height: min(520px, calc(100% - 140px)); border-radius: 18px; overflow: hidden;
+    background: rgba(214, 217, 222, 0.88); backdrop-filter: blur(14px); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45); color: #111; }
+  #shop.on { display: flex; }
+  .shop-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 6px; }
+  .shop-head h2 { margin: 0; font-size: 20px; font-weight: 800; flex: 1; }
+  .shop-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; display: grid; place-items: center; }
+  .shop-x:hover { background: #f0f1f3; }
+  .shop-bal { display: flex; gap: 8px; font-size: 14px; font-weight: 700; }
+  .shop-bal span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(240, 241, 243, 0.9); }
+  .shop-bal .tk { background: #e8f0ff; color: #2a55d4; }
+  .coin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #ffc928; box-shadow: inset 0 0 0 3px #e0a400; }
+  .shop-body { flex: 1; overflow-y: auto; padding: 8px 18px 40px; }
+  .shop-body section { margin-top: 22px; }
+  .shop-body h3 { margin: 0 0 12px; font-size: 20px; font-weight: 800; }
+  .shop-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+  .shop-card { padding: 0 0 12px; border-radius: 12px; background: rgba(232, 234, 237, 0.9); overflow: hidden; display: flex; flex-direction: column; }
+  .shop-thumb { height: 110px; display: grid; place-items: center; background: #d3d6db; margin-bottom: 12px; }
+  .shop-name { padding: 0 12px; font-size: 14px; font-weight: 800; }
+  .shop-sub { padding: 2px 12px 0; font-size: 12px; color: #8a8f98; min-height: 16px; }
+  .shop-price { display: flex; align-items: center; gap: 6px; padding: 6px 12px 10px; font-size: 14px; font-weight: 600; }
+  .shop-buy { margin: auto 12px 0; height: 34px; border: 0; border-radius: 8px; background: #e3e5e8; color: #111; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+  .shop-buy:hover:not(:disabled) { background: #111; color: #fff; }
+  .shop-buy:disabled { opacity: 0.45; cursor: default; }
+  #wallet .lk, .shop-bal .lk { background: rgba(226, 244, 229, 0.95); color: #23793a; }
+  #wallet { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 48px); }
+  #wallet .gm, .shop-bal .gm { background: rgba(236, 228, 255, 0.95); color: #5b2fc4; }
+  .gem { display: inline-block; width: 11px; height: 11px; transform: rotate(45deg); border-radius: 2px; background: linear-gradient(135deg, #e9dcff, #9a6bff 55%, #5b2fc4); }
+  /* 건틀릿 제작소 — 어두운 유리 패널. 등급색은 --gc 로 받는다 */
+  #forge { --gc: #b9a2ff; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.97); z-index: 15; display: flex; flex-direction: column;
+    width: min(900px, calc(100% - 24px)); max-height: calc(100% - 32px); border-radius: 20px; overflow: hidden; color: #eceef5;
+    background: linear-gradient(160deg, rgba(26, 28, 40, 0.78), rgba(8, 9, 15, 0.86)); backdrop-filter: blur(18px) saturate(1.2);
+    border: 1px solid rgba(255, 255, 255, 0.11); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.22s, transform 0.22s, visibility 0.22s; }
+  #forge.on { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
+  .fg-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+  .fg-head h2 { margin: 0; flex: 1; font-size: 17px; font-weight: 800; letter-spacing: 0.04em; }
+  .fg-x { width: 34px; height: 34px; border: 0; border-radius: 50%; background: transparent; color: #cfd3e0; cursor: pointer; display: grid; place-items: center; transition: 0.15s; }
+  .fg-x:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+  .fg-gems { display: inline-flex; align-items: center; gap: 8px; padding: 6px 13px; border-radius: 999px; font-size: 14px; font-variant-numeric: tabular-nums;
+    background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); }
+  .fg-main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; padding: 16px 18px 18px; overflow-y: auto; }
+  .fg-stage { display: flex; flex-direction: column; min-width: 0; }
+  .fg-canvas { display: block; width: 100%; aspect-ratio: 1 / 1; max-height: 46vh; border-radius: 14px; cursor: grab; touch-action: none;
+    border: 1px solid color-mix(in srgb, var(--gc) 45%, transparent); box-shadow: 0 0 34px color-mix(in srgb, var(--gc) 22%, transparent); transition: border-color 0.3s, box-shadow 0.3s; }
+  .fg-canvas:active { cursor: grabbing; }
+  .fg-info { padding: 12px 2px 0; }
+  .fg-grade { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--gc); border: 1px solid color-mix(in srgb, var(--gc) 55%, transparent); background: color-mix(in srgb, var(--gc) 12%, transparent); }
+  .fg-name { margin: 8px 0 2px; font-size: 22px; font-weight: 800; letter-spacing: 0.08em; }
+  .fg-title { margin: 0; font-size: 13px; color: #9aa0b4; }
+  .fg-stat { margin: 8px 0 12px; font-size: 13px; color: #b9bfd2; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fg-stat b { color: #fff; }
+  .fg-act { width: 100%; height: 44px; border-radius: 11px; border: 0; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; color: #0b0c12;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--gc) 70%, #fff), var(--gc)); box-shadow: 0 0 22px color-mix(in srgb, var(--gc) 40%, transparent); transition: 0.18s; }
+  .fg-act:hover:not(:disabled) { filter: brightness(1.12); }
+  .fg-act.off { background: rgba(255, 255, 255, 0.07); color: #eceef5; box-shadow: none; border: 1px solid rgba(255, 255, 255, 0.16); }
+  .fg-act:disabled { background: rgba(255, 255, 255, 0.06); color: #7d8296; box-shadow: none; cursor: default; }
+  .fg-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; min-width: 0; }
+  .fg-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px 10px; border-radius: 13px; font: inherit; color: inherit; cursor: pointer; min-width: 0;
+    background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.08); transition: border-color 0.18s, background 0.18s, transform 0.18s; }
+  .fg-card:hover { background: rgba(255, 255, 255, 0.07); transform: translateY(-2px); }
+  .fg-card.sel { border-color: var(--gc); background: color-mix(in srgb, var(--gc) 9%, transparent); }
+  .fg-card canvas { width: 100%; max-width: 112px; aspect-ratio: 1 / 1; border-radius: 9px; }
+  .fg-cn { max-width: 100%; font-size: 11px; font-weight: 800; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fg-cg { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gc); }
+  .fg-cs { display: inline-flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: #dfe2ee; }
+  .fg-cs.lack { color: #7d8296; }
+  .fg-card.own .fg-cs { color: #8fe3a8; }
+  .fg-card.worn .fg-cs { color: var(--gc); }
+  .fg-toast { position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 16px); padding: 9px 16px; border-radius: 999px; background: rgba(255, 255, 255, 0.94); color: #0b0c12;
+    font-size: 13px; font-weight: 700; opacity: 0; pointer-events: none; transition: 0.2s; white-space: nowrap; }
+  .fg-toast.on { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 700px) {
+    .fg-main { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; }
+    .fg-canvas { aspect-ratio: 4 / 3; max-height: 34vh; }
+    .fg-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .fg-name { font-size: 18px; }
+  }
+  .shop-toast { position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 20px); padding: 10px 18px; border-radius: 999px; background: #111; color: #fff;
+    font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; transition: 0.2s; }
+  .shop-toast.on { opacity: 1; transform: translate(-50%, 0); }
   /* +20 지옥 컷신: 미리 불러오는 동안에는 보이지 않게 두고, 재생할 때 덮는다 */
   #hell { position: fixed; inset: 0; z-index: 20; background: #000; visibility: hidden; opacity: 0; pointer-events: none; }
   #hell.on { visibility: visible; opacity: 1; pointer-events: auto; }
@@ -100,11 +194,28 @@
       <button class="act" id="btn-up">강화하기</button>
       <button class="act" id="btn-rot">자동 회전</button>
       <button class="act" id="btn-exp" title="Blade / Guard / Grip / Pommel 을 분리해서 보기">분해 보기</button>
+      <button class="act" id="btn-rates">확률표</button>
+      <button class="act" id="btn-sell">검 판매</button>
+      <button class="act" id="btn-shop">상점</button>
+      <button class="act" id="btn-forge">건틀릿</button>
     </div>
-    <div class="hint">드래그: 회전 · 휠 / 핀치: 확대·축소</div>
+    <div id="rates" hidden></div>
+    <div class="hint" id="hint">드래그: 회전 · 휠 / 핀치: 확대·축소</div>
   </div>
 
-  <canvas id="cine"></canvas>   <!-- +12~+19 강화 시의 암전 연출 -->
+  <div id="wallet"></div>
+  <div id="shop">
+    <header class="shop-head">
+      <button type="button" class="shop-x" aria-label="닫기"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 5l14 14M19 5L5 19" stroke="#111" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <h2>상점</h2><div class="shop-bal"></div>
+    </header>
+    <div class="shop-body"></div>
+    <div class="shop-toast"></div>
+  </div>
+
+  <div id="forge"></div>   <!-- 건틀릿 제작소 (내용은 gauntlet-ui.js 가 채운다) -->
+
+  <canvas id="cine"></canvas> <!-- +12~+19 강화 시의 암전 연출 -->
   <div id="hell"><button id="hell-skip" type="button">건너뛰기 (Esc)</button></div>   <!-- +20 지옥 컷신 · +21 THE ABSOLUTE RADIANCE · +22 APOSTOLOS · +23 ILLUSIONARY -->
 
   <div id="err">Three.js 를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침하세요.</div>
@@ -121,5 +232,8 @@
   <script src="js/lucid/ld-sword.js"></script>       <!-- +24 자각몽의 양날검 (컷신과 같은 모델) -->
   <script src="js/sword-model.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/gauntlet.js"></script>      <!-- 건틀릿 6종 3D 모델 · 이펙트 -->
+  <script src="js/shop.js"></script>          <!-- 재화(코인 · 방지권 · 원석) · 건틀릿 소유 상태 · 방지권 상점 -->
+  <script src="js/gauntlet-ui.js"></script>   <!-- 건틀릿 제작소 UI · 뷰어 씬 연동 -->
 </body>
 </html>
