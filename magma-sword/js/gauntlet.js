@@ -1,5 +1,5 @@
 /*
- * gauntlet.js — 초월 건틀릿 6종의 3D 모델 · 애니메이션 · 이펙트 (Three.js, 전부 코드로 만든다)
+ * gauntlet.js — 초월 건틀릿 7종의 3D 모델 · 애니메이션 · 이펙트 (Three.js, 전부 코드로 만든다)
  *   Gauntlets.DEFS                    목록 (이름 · 등급 · 필요 원석 · 행운)
  *   Gauntlets.create(id, {instant})   인스턴스 생성. instant 가 아니면 장착 연출부터 시작한다
  *     inst.group                      씬에 붙이는 루트 (위치 · 크기는 호출하는 쪽이 정한다)
@@ -14,6 +14,7 @@
     { id: 'rose', name: 'ROSE SOVEREIGN', title: '장미의 군주', grade: 'Rare', color: '#ff7eb6', cost: 100, luck: 1, scale: 1 },
     { id: 'frost', name: 'FROZEN MONARCH', title: '빙결의 군주', grade: 'Epic', color: '#8fd6ff', cost: 500, luck: 2, scale: 1 },
     { id: 'void', name: 'VOID REQUIEM', title: '공허의 진혼곡', grade: 'Legendary', color: '#a66bff', cost: 2000, luck: 3, scale: 1.05 },
+    { id: 'rune', name: 'RUNE BASTION', title: '각인의 수호자', grade: 'Ancient', color: '#d6ff5c', cost: 4000, luck: 4, scale: 1.05 },
     { id: 'crown', name: 'CELESTIAL CROWN', title: '천상의 왕관', grade: 'Mythic', color: '#ffd66b', cost: 8000, luck: 5, scale: 1.1 },
     { id: 'blood', name: 'BLOOD ECLIPSE', title: '혈월의 종말', grade: 'Divine', color: '#ff4458', cost: 30000, luck: 7, scale: 1.15 },
     { id: 'sing', name: 'SINGULARITY', title: '특이점', grade: 'Transcendent', color: '#b9a2ff', cost: 100000, luck: 10, scale: 1.45 }
@@ -316,7 +317,7 @@
     this.dead = true;
   };
 
-  // ---------------------------------------------------------------- 건틀릿 6종
+  // ---------------------------------------------------------------- 건틀릿 7종
   var BUILD = {};
 
   // 01 ROSE SOVEREIGN — 투명한 분홍 결정, 왕관처럼 솟은 세 개의 긴 결정
@@ -591,6 +592,196 @@
       }
       rift1.opacity = 0.55 + 0.45 * Math.sin(t * 7.0) * Math.sin(t * 2.3); rift2.opacity = 0.5 + 0.4 * Math.sin(t * 3.1 + 1.0);
       for (j = 0; j < edgeMats.length; j++) edgeMats[j].opacity = 0.5 + 0.4 * Math.sin(t * 1.2 + j) + b * 0.4;
+    });
+  };
+
+  // 07 RUNE BASTION — 각진 검은 블록을 쌓아 만든 손, 그 위에 새겨진 연두빛 문양과 둥근 인장
+  function block(w, h, d, r) {                            // 모서리를 깎은 블록 (깎인 면이 빛을 받아 덩어리가 또렷해진다)
+    r = r === undefined ? 0.016 : r;
+    return fin([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], d, r);
+  }
+  function fin(pts, d, r) {                               // 다각형 판 (pts 는 반시계 방향 바깥 윤곽)
+    r = r === undefined ? 0.014 : r;
+    var cx = 0, cy = 0, s = new THREE.Shape(), i, x, y, l;
+    for (i = 0; i < pts.length; i++) { cx += pts[i][0] / pts.length; cy += pts[i][1] / pts.length; }
+    for (i = 0; i < pts.length; i++) {                    // 깎는 만큼 안으로 줄여 두면 바깥 치수가 그대로 남는다
+      x = pts[i][0] - cx; y = pts[i][1] - cy; l = Math.sqrt(x * x + y * y) || 1;
+      x = pts[i][0] - x / l * r * 1.3; y = pts[i][1] - y / l * r * 1.3;
+      if (i) s.lineTo(x, y); else s.moveTo(x, y);
+    }
+    s.closePath();
+    var g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelSize: r, bevelThickness: r, bevelSegments: 1, steps: 1 });
+    g.translate(0, 0, -(d - 2 * r) / 2);
+    return g;
+  }
+  function runeTex(kind) {                                // 'glyph' 네모 문양 16칸 · 'seal' 둥근 인장
+    if (TEX[kind]) return TEX[kind];
+    var S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+    var g = c.getContext('2d'), rnd = rng(77), i, j, a;
+    g.strokeStyle = g.fillStyle = '#fff'; g.lineCap = g.lineJoin = 'square'; g.shadowColor = '#fff';
+    if (kind === 'glyph') {
+      var C = S / 4;
+      for (i = 0; i < 16; i++) {
+        g.save(); g.translate((i % 4) * C + C / 2, Math.floor(i / 4) * C + C / 2);
+        var u = C * 0.16, round = i % 4 === 3;                              // 네 칸에 하나는 둥근 문양
+        g.lineWidth = C * 0.075; g.shadowBlur = C * 0.1;
+        g.beginPath();
+        if (round) { g.arc(0, 0, u * 2, rnd() * 3, rnd() * 3 + 4.4); }
+        else {                                                               // 한쪽이 트인 네모 테두리
+          var gap = Math.floor(rnd() * 4), cor = [[-2, -2], [2, -2], [2, 2], [-2, 2]];
+          for (j = 0; j < 4; j++) { a = cor[(gap + 1 + j) % 4]; if (j) g.lineTo(a[0] * u, a[1] * u); else g.moveTo(a[0] * u, a[1] * u); }
+        }
+        g.stroke();
+        var px = Math.round(rnd() * 2 - 1), py = Math.round(rnd() * 2 - 1);  // 안쪽 획: 격자 위를 직각으로 꺾으며 걷는다
+        g.beginPath(); g.moveTo(px * u, py * u);
+        for (j = 0; j < 3; j++) {
+          if (j % 2 === (i & 1)) px = px > 0 ? -1 : (px < 0 ? 1 : (rnd() < 0.5 ? -1 : 1)); else py = py > 0 ? -1 : (py < 0 ? 1 : (rnd() < 0.5 ? -1 : 1));
+          g.lineTo(px * u, py * u);
+        }
+        g.stroke();
+        if (rnd() < 0.6) g.fillRect(Math.round(rnd() * 2 - 1) * u - u * 0.28, Math.round(rnd() * 2 - 1) * u - u * 0.28, u * 0.56, u * 0.56);
+        g.restore();
+      }
+    } else {
+      g.translate(S / 2, S / 2); g.shadowBlur = 10;
+      g.lineWidth = 9; g.beginPath(); g.arc(0, 0, 236, 0, TAU); g.stroke();
+      g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 212, 0, TAU); g.stroke();
+      g.beginPath(); g.arc(0, 0, 96, 0, TAU); g.stroke();
+      for (i = 0; i < 2; i++) {                                              // 원 안에 맞물린 두 개의 네모
+        g.save(); g.rotate(i * Math.PI / 4); g.lineWidth = i ? 4 : 8; g.strokeRect(-150, -150, 300, 300); g.restore();
+      }
+      g.lineWidth = 8; g.strokeRect(-44, -44, 88, 88);
+      g.save(); g.rotate(Math.PI / 4); g.fillRect(-17, -17, 34, 34); g.restore();
+      for (i = 0; i < 24; i++) {                                             // 바깥 눈금 — 네모 점과 긴 눈금이 번갈아 온다
+        g.save(); g.rotate(i / 24 * TAU);
+        if (i % 3 === 0) g.fillRect(-9, -205, 18, 18); else g.fillRect(-2.5, -208, 5, 22);
+        g.restore();
+      }
+      for (i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2 + Math.PI / 4); g.fillRect(-4, -150, 8, 46); g.restore(); }
+    }
+    var t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+    return (TEX[kind] = t);
+  }
+  BUILD.rune = function (k) {
+    var GLOW = 0xd6ff5c, GLOW2 = 0x8cff3a, lite = !!(window.PERF && window.PERF.low);      // 저사양: 작은 장식을 덜어 낸다
+    var dark = new THREE.MeshStandardMaterial({ color: 0x15171c, metalness: 0.75, roughness: 0.42, envMapIntensity: 0.9 });
+    var trim = new THREE.MeshStandardMaterial({ color: 0x2b2f38, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.1 });
+    var lit = [0, 1, 2].map(function () {                 // 문양은 세 무리로 나뉘어 서로 다른 박자로 숨 쉰다
+      return new THREE.MeshBasicMaterial({ map: runeTex('glyph'), color: GLOW, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    });
+    var seam = new THREE.MeshBasicMaterial({ color: GLOW2, toneMapped: false });
+    var sealM = new THREE.MeshBasicMaterial({ map: runeTex('seal'), color: GLOW, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    var cell = 0;
+    function glyph(parent, size, x, y, z, ry, rx) {       // 블록 면 위에 문양 한 칸을 붙인다
+      var g = new THREE.PlaneGeometry(size, size), uv = g.attributes.uv, c = cell++ % 16, u0 = (c % 4) / 4, v0 = 1 - (Math.floor(c / 4) + 1) / 4;
+      for (var i = 0; i < 4; i++) uv.setXY(i, u0 + uv.getX(i) / 4, v0 + uv.getY(i) / 4);
+      var m = new THREE.Mesh(g, lit[cell % 3]); m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, 0); parent.add(m); return m;
+    }
+    function mesh(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); return m; }
+    function hinge(parent, r, len, y) {                   // 마디마다 들어가는 둥근 축
+      var m = mesh(new THREE.CylinderGeometry(r, r, len, 14), trim, 0, y, 0); m.rotation.z = Math.PI / 2; parent.add(m);
+      if (!lite) [-1, 1].forEach(function (s) { var c = mesh(new THREE.CircleGeometry(r * 0.55, 14), seam, s * (len / 2 + 0.002), y, 0); c.rotation.y = s * Math.PI / 2; parent.add(c); });
+    }
+    var i, m;
+
+    // --- 팔뚝: 네모 테두리 → 둥근 고리 → 블록 순으로 쌓는다
+    k.part(mesh(block(0.66, 0.1, 0.6, 0.02), dark, 0, -0.86, 0));
+    m = k.part(mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 40), trim, 0, -0.78, 0)); m.rotation.x = Math.PI / 2;
+    m = k.part(mesh(new THREE.TorusGeometry(0.3, 0.012, 6, 40), seam, 0, -0.745, 0)); m.rotation.x = Math.PI / 2;
+    var arm = k.part(mesh(block(0.48, 0.5, 0.44, 0.022), dark, 0, -0.5, 0));
+    k.part(mesh(block(0.495, 0.016, 0.455, 0.004), seam, 0, -0.6, 0));                 // 블록 사이로 새어 나오는 빛
+    k.part(mesh(block(0.38, 0.4, 0.06), trim, 0, -0.49, 0.235));                    // 앞 덧판
+    glyph(arm, 0.2, 0, 0.07, 0.27); glyph(arm, 0.11, -0.09, -0.11, 0.27); glyph(arm, 0.11, 0.09, -0.11, 0.27);
+    glyph(arm, 0.24, 0, 0.02, -0.223, Math.PI);
+    // 양옆과 뒤로 솟은 뾰족한 판
+    var wing = [[-0.16, -0.3], [0.16, -0.3], [0.2, 0.05], [0.06, 0.42], [-0.12, 0.16]];
+    [-1, 1].forEach(function (s) {
+      var w = k.part(mesh(fin(wing, 0.07), dark, s * 0.3, -0.42, -0.02));
+      w.rotation.set(0, s * Math.PI / 2, 0); w.rotation.z = 0; w.rotateX(-0.22);
+      glyph(w, 0.17, 0.02, -0.08, 0.037); glyph(w, 0.09, 0.03, 0.14, 0.037);
+      var w2 = k.part(mesh(fin(wing, 0.05), trim, s * 0.37, -0.55, -0.04));
+      w2.rotation.y = s * Math.PI / 2; w2.rotateX(-0.42); w2.scale.setScalar(0.7);
+    });
+    m = k.part(mesh(fin([[-0.15, -0.3], [0.15, -0.3], [0.19, 0.1], [0, 0.5], [-0.19, 0.1]], 0.07), dark, 0, -0.38, -0.27)); m.rotateX(-0.2);
+    glyph(m, 0.2, 0, -0.05, -0.037, Math.PI); glyph(m, 0.1, 0, 0.2, -0.037, Math.PI);
+
+    // --- 손목: 둥근 관절과 빛나는 고리
+    k.part(mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 24), trim, 0, -0.19, 0));
+    m = k.part(mesh(new THREE.TorusGeometry(0.225, 0.014, 6, 40), seam, 0, -0.19, 0)); m.rotation.x = Math.PI / 2;
+
+    // --- 손등: 블록 한가운데에 박힌 둥근 인장
+    var hand = k.part(mesh(block(0.54, 0.4, 0.3, 0.024), dark, 0, 0.08, 0));
+    k.part(mesh(block(0.555, 0.014, 0.315, 0.004), seam, 0, -0.07, 0));
+    m = mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.05, 32), trim, 0, 0.01, -0.155); m.rotation.x = Math.PI / 2; hand.add(m);
+    m = mesh(new THREE.TorusGeometry(0.168, 0.011, 6, 48), seam, 0, 0.01, -0.182); hand.add(m);
+    var seal = mesh(new THREE.CircleGeometry(0.15, 40), sealM, 0, 0.01, -0.183); seal.rotation.y = Math.PI; hand.add(seal);
+    glyph(hand, 0.09, -0.21, 0.13, -0.153, Math.PI); glyph(hand, 0.09, 0.21, 0.13, -0.153, Math.PI);
+    glyph(hand, 0.09, -0.21, -0.12, -0.153, Math.PI); glyph(hand, 0.09, 0.21, -0.12, -0.153, Math.PI);
+    glyph(hand, 0.2, 0, 0, 0.153);                                                  // 손바닥
+    glyph(hand, 0.13, 0.273, 0, 0, Math.PI / 2); glyph(hand, 0.13, -0.273, 0, 0, -Math.PI / 2);
+
+    // 너클 보호판과 둥근 징, 손 옆으로 뻗은 날개판
+    var guard = k.part(mesh(block(0.6, 0.1, 0.16, 0.018), trim, 0, 0.275, -0.1));
+    for (i = 0; i < 4; i++) {
+      m = mesh(new THREE.CylinderGeometry(0.034, 0.04, 0.03, 16), dark, -0.2 + i * 0.1333, 0, -0.09); m.rotation.x = Math.PI / 2; guard.add(m);
+      m = mesh(new THREE.CircleGeometry(0.02, 16), seam, -0.2 + i * 0.1333, 0, -0.106); m.rotation.y = Math.PI; guard.add(m);
+    }
+    [-1, 1].forEach(function (s) {
+      var w = k.part(mesh(fin([[-0.1, -0.18], [0.1, -0.2], [0.13, 0.06], [-0.02, 0.3], [-0.11, 0.08]], 0.045), dark, s * 0.3, 0.06, -0.06));
+      w.rotation.y = s * Math.PI / 2; w.rotateX(-0.3);
+      glyph(w, 0.1, 0, -0.04, 0.025);
+    });
+
+    // --- 손가락: 세 마디 블록, 마디마다 둥근 축
+    var curls = [];
+    function finger(x, y, z, w, len, tilt, splay) {
+      var root = new THREE.Group(); root.position.set(x, y, z); root.rotation.z = splay; k.part(root);
+      var p1 = new THREE.Group(), p2 = new THREE.Group(), p3 = new THREE.Group();
+      root.add(p1); p1.add(p2); p2.position.y = len; p2.add(p3); p3.position.y = len * 0.82;
+      p1.add(mesh(block(w, len * 0.92, w * 1.15), dark, 0, len * 0.5, 0)); hinge(p1, w * 0.42, w * 1.06, 0);
+      p2.add(mesh(block(w * 0.94, len * 0.76, w * 1.05), dark, 0, len * 0.41, 0)); hinge(p2, w * 0.38, w * 1.0, 0);
+      p3.add(mesh(block(w * 0.86, len * 0.62, w * 0.94), trim, 0, len * 0.33, 0)); hinge(p3, w * 0.34, w * 0.92, 0);
+      glyph(p1, w * 0.78, 0, len * 0.5, -w * 0.58, Math.PI);
+      glyph(p2, w * 0.62, 0, len * 0.41, -w * 0.53, Math.PI);
+      curls.push({ p: [p1, p2, p3], base: tilt, ph: x * 4 });
+      return root;
+    }
+    for (i = 0; i < 4; i++) finger(-0.2 + i * 0.1333, 0.295, 0, 0.118, i === 1 || i === 2 ? 0.2 : (i ? 0.165 : 0.18), 0.35, (i - 1.5) * -0.035);
+    m = finger(0.29, -0.02, 0.06, 0.125, 0.17, 0.5, -0.75); m.rotation.y = -0.5;      // 엄지
+
+    // --- 주변: 네모 틀과 둥근 고리가 서로 반대로 돈다
+    var frames = [];
+    [[0.6, 0.014, -0.3, 0.14, 0.08, 0.3], [0.74, 0.009, 0.25, -0.1, -0.12, -0.2]].forEach(function (f) {
+      var gq = new THREE.Group(), fm = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      for (var j = 0; j < 4; j++) {                       // 모서리가 살짝 끊긴 네모 틀
+        var bar = mesh(new THREE.BoxGeometry(f[0] * 1.6, f[1], f[1]), fm); bar.rotation.y = j * Math.PI / 2;
+        bar.position.set(Math.sin(j * Math.PI / 2) * f[0], 0, Math.cos(j * Math.PI / 2) * f[0]); gq.add(bar);
+        var nub = mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), fm); nub.position.set((j < 2 ? 1 : -1) * f[0], 0, (j % 2 ? 1 : -1) * f[0]); gq.add(nub);
+      }
+      var tiltG = new THREE.Group(); tiltG.rotation.set(f[3], 0, f[4]); tiltG.position.y = f[2]; tiltG.add(gq); k.fx.add(tiltG);
+      frames.push({ g: gq, sp: f[5], m: fm });
+    });
+    var ringM = k.ring(0.84, 0.007, GLOW2, 0.3, -0.2, 0.5, 0.05, 0.7);
+    k.ring(1.08, 0.004, GLOW, -0.45, 0.3, -0.3, -0.1, 0.45);
+    var floor = mesh(new THREE.CircleGeometry(0.95, 48), sealM.clone(), 0, -1.0, 0); floor.rotation.x = -Math.PI / 2; floor.material.opacity = 0.55; k.fx.add(floor);
+    var halo = mesh(new THREE.CircleGeometry(0.42, 40), sealM.clone(), 0, 0.3, -0.62); halo.material.opacity = 0.4; k.fx.add(halo); k.boards.push(halo);
+    var aura = k.glow(GLOW2, 1.5, 0.05, 0.3);
+    k.orbit(9, block(0.075, 0.075, 0.075, 0.008), dark, { r0: 0.72, r1: 1.15, y0: -0.6, y1: 0.75, speed: 0.4, irregular: true, seed: 71 });
+    if (!lite) k.orbit(6, new THREE.BoxGeometry(0.035, 0.035, 0.035), seam, { r0: 0.6, r1: 1.05, y0: -0.7, y1: 0.8, speed: 0.6, irregular: true, seed: 72 });
+    k.dust(26, GLOW, { size: 0.05, twinkle: true, mode: 'rise', r: 0.7, h: 2.0, y: -0.95, speed: 0.12, seed: 73 });
+    k.spin = 0.32; k.bob = 0.06; k.bobSpeed = 0.9;
+    k.tick(function (t, dt) {
+      var j, c, grip = 0.5 + 0.5 * Math.sin(t * 0.9);     // 천천히 쥐었다 편다
+      for (j = 0; j < curls.length; j++) {
+        c = curls[j]; var g = c.base + (0.25 + 0.3 * grip) + 0.04 * Math.sin(t * 1.7 + c.ph);
+        c.p[0].rotation.x = g * 0.75; c.p[1].rotation.x = g * 1.15; c.p[2].rotation.x = g * 0.9;
+      }
+      for (j = 0; j < 3; j++) lit[j].opacity = 0.55 + 0.45 * Math.sin(t * 1.6 + j * 2.1) * Math.sin(t * 0.53 + j);
+      seal.rotation.z = t * 0.5; sealM.opacity = 0.75 + 0.25 * Math.sin(t * 2.2);
+      floor.rotation.z = -t * 0.15;
+      for (j = 0; j < frames.length; j++) { frames[j].g.rotation.y += dt * frames[j].sp; frames[j].m.opacity = 0.55 + 0.3 * Math.sin(t * 1.3 + j * 2); }
+      ringM.opacity = 0.5 + 0.25 * Math.sin(t * 1.9);
+      aura.scale.setScalar(1.4 + 0.3 * grip);
     });
   };
 
