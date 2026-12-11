@@ -479,7 +479,7 @@
   for (var i = 0; i <= SwordModel.MAX_LEVEL; i++) (function (i) {
     var b = document.createElement('button');
     b.className = i > 10 ? 'pip hi' : 'pip'; b.textContent = '+' + i;
-    b.addEventListener('click', function () { if (i < level) setLevel(i, false); });   // 위 단계로 바로 넘기기는 막는다 (강화 확률만 통과)
+    b.addEventListener('click', function () { if (i < level && !busy) setLevel(i, false); });   // 위 단계로 바로 넘기기는 막는다 (강화 확률만 통과)
     (i > 10 ? el.pips2 : el.pips).appendChild(b);       // 윗줄: +0~+10, 아랫줄: 초월 +11~+23
     pipEls.push(b);
   })(i);
@@ -510,22 +510,40 @@
   var NEED = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12, 30, 80, 200, 1000];
   var SELL = [0, 50, 100, 200, 400, 700, 1500, 2300, 3400, 5000, 7000, 8400, 10000, 12000, 14000, 17000, 20000, 24000, 29000, 35000, 42000, 62000, 160000, 540000, 8800000];
   function reward(n) { return n * 10; }
+  var busy = false;               // 포션 연출 · WARPER 진행 중에는 강화 · 판매 · 단계 변경을 모두 막는다
+  function idle() { return !busy && !cine.on && !hell.on; }
+  function validLevel(lv) { return lv === Math.floor(lv) && lv >= 0 && lv <= SwordModel.MAX_LEVEL; }
+  // 강화 1회의 결과 계산 — 화면 · 저장과 분리해 일반 강화와 WARPER 가 같은 규칙을 쓴다.
+  //   lv 현재 단계 · tickets 보유 방지권 · sure ABSOLUTE 효과(확률을 무시하고 성공)
+  function resolve(lv, tickets, sure) {
+    var rate = sure ? 100 : rateOf(lv + 1), need = NEED[lv], ok = sure || Math.random() * 100 < rate, kept = !ok && tickets >= need;
+    return { from: lv, to: ok ? lv + 1 : (kept ? lv : 0), ok: ok, kept: kept, rate: rate, gain: reward(lv + 1), need: need, tickets: kept ? need : 0, sure: !!sure };
+  }
+  function dropText(drops) {
+    return drops && drops.length ? ' · 포션 획득: ' + drops.map(function (id) { return Shop.potion(id).name; }).join(', ') : '';
+  }
   function tryEnhance() {
-    if (level >= SwordModel.MAX_LEVEL || cine.on || hell.on) return;
-    var rate = rateOf(level + 1), gain = reward(level + 1), need = NEED[level];
-    Shop.addCoins(gain);
-    if (Math.random() * 100 < rate) { say('강화 성공! +' + gain + ' 코인 (확률 ' + rate + '%)', 'ok'); enhance(level + 1); }
-    else if (Shop.useTicket(need)) { say('강화 실패! 방지권 ' + need + '장으로 소멸을 막았습니다 (남은 ' + Shop.getTickets() + '장) · +' + gain + ' 코인', 'ok'); state.pop = 0.4; }
+    if (level >= SwordModel.MAX_LEVEL || !idle()) return;
+    var r = resolve(level, Shop.getTickets(), Shop.isArmed());
+    var drops = Shop.settle({ coins: r.gain, tickets: r.tickets, absolute: r.sure, attempts: 1 });      // 코인 · 방지권 · ABSOLUTE 소모를 한 번에 반영
+    if (!drops) return;
+    var tail = ' · +' + r.gain + ' 코인' + dropText(drops);
+    if (r.ok) {
+      say(r.sure ? 'ABSOLUTE — 반드시 성공!' + tail : '강화 성공! +' + r.gain + ' 코인 (확률 ' + r.rate + '%)' + dropText(drops), 'ok');
+      if (r.sure && window.Potions) window.Potions.absoluteHit();
+      enhance(r.to);
+    }
+    else if (r.kept) { say('강화 실패! 방지권 ' + r.need + '장으로 소멸을 막았습니다 (남은 ' + Shop.getTickets() + '장)' + tail, 'ok'); state.pop = 0.4; }
     else {
-      var short = Shop.getTickets() > 0 ? ' (방지권 ' + need + '장 필요 · 보유 ' + Shop.getTickets() + '장)' : '';
-      say('강화 실패… 검이 소멸했습니다' + short + ' · +' + gain + ' 코인', 'fail'); setLevel(0, true);
+      var short = Shop.getTickets() > 0 ? ' (방지권 ' + r.need + '장 필요 · 보유 ' + Shop.getTickets() + '장)' : '';
+      say('강화 실패… 검이 소멸했습니다' + short + tail, 'fail'); setLevel(0, true);
     }
   }
   // 검을 팔면 코인과 함께 원석 GEMS[n] 을 받는다 (건틀릿 제작 재료). +6 부터 나오고, 높은 단계로 팔수록 시도 1회당 원석이 많다.
   var GEMS = [0, 0, 0, 0, 0, 0, 9, 14, 19, 26, 34, 44, 57, 74, 96, 120, 160, 210, 270, 350, 520, 1900, 6600, 27000, 470000];
   var selling = false;            // 판매 후 검이 +0 으로 바뀔 때까지 다시 팔 수 없다 (코인 · 원석 중복 지급 방지)
   function sellSword() {
-    if (selling || level < 1 || cine.on || hell.on) return;
+    if (selling || level < 1 || !idle()) return;
     var price = SELL[level], gems = GEMS[level];
     selling = true;
     Shop.addCoins(price); Shop.addGems(gems);
@@ -544,13 +562,16 @@
       p.classList.toggle('on', i <= level); p.classList.toggle('cur', i === level);
       p.title = SwordModel.getConfig(theme, i).name;
     });
-    el.up.disabled = level >= SwordModel.MAX_LEVEL;
-    el.up.textContent = level >= SwordModel.MAX_LEVEL ? '최대 강화' : '강화하기 (' + rateOf(level + 1) + '%)' + (level >= 10 ? ' · 방지 ' + NEED[level] + '장' : '');
+    var armed = !!(window.Shop && window.Shop.isArmed());
+    el.up.disabled = busy || level >= SwordModel.MAX_LEVEL;
+    el.up.classList.toggle('sure', armed && level < SwordModel.MAX_LEVEL);
+    el.up.textContent = level >= SwordModel.MAX_LEVEL ? '최대 강화' : (armed ? '강화하기 (100% · ABSOLUTE)'
+      : '강화하기 (' + rateOf(level + 1) + '%)' + (level >= 10 ? ' · 방지 ' + NEED[level] + '장' : ''));
     renderRates();
     if (level < 1) selling = false;
-    el.sell.disabled = level < 1;
+    el.sell.disabled = busy || level < 1;
     el.sell.textContent = level < 1 ? '검 판매' : '검 판매 (' + SELL[level].toLocaleString('ko-KR') + (GEMS[level] ? ' · 원석 ' + GEMS[level].toLocaleString('ko-KR') : '') + ')';
-    el.down.disabled = level <= 0;
+    el.down.disabled = busy || level <= 0;
     el.rot.classList.toggle('active', state.autoRotate);
     el.exp.classList.toggle('active', state.explode);
   }
@@ -559,7 +580,7 @@
   }
   el.up.addEventListener('click', tryEnhance);
   el.sell.addEventListener('click', sellSword);
-  el.down.addEventListener('click', function () { setLevel(level - 1, false); say(HINT_DEFAULT); });
+  el.down.addEventListener('click', function () { if (busy) return; setLevel(level - 1, false); say(HINT_DEFAULT); });
   el.ratesBtn.addEventListener('click', function () { el.rates.hidden = !el.rates.hidden; el.ratesBtn.classList.toggle('active', !el.rates.hidden); });
   el.rot.addEventListener('click', function () { state.autoRotate = !state.autoRotate; renderUI(); });
   el.exp.addEventListener('click', function () { state.explode = !state.explode; renderUI(); });
@@ -614,7 +635,14 @@
     setLevel: setLevel, setTheme: setTheme, show: show, enhance: enhance, refresh: renderUI,
     getLevel: function () { return level; }, getTheme: function () { return theme; },
     state: state, holder: holder, source: SWORD_SOURCE,
-    scene: scene, camera: camera, onFrame: function (fn) { frameHooks.push(fn); }
+    scene: scene, camera: camera, onFrame: function (fn) { frameHooks.push(fn); },
+    // 포션(potion.js) 연동 — 잠금 · 강화 계산 · 단계 올리기. 단계는 절대 낮추지 않는다.
+    potion: {
+      max: SwordModel.MAX_LEVEL, idle: idle, validLevel: validLevel, resolve: resolve, say: say,
+      lock: function (v) { busy = !!v; renderUI(); },
+      raise: function (target, fx) { if (!validLevel(target) || target <= level) return false; show(theme, target, fx !== false); return true; },
+      set: function (target) { if (validLevel(target) && target !== level) show(theme, target, true); }       // WARPER 결과 반영 (실패로 내려간 단계 포함)
+    }
   };
 
   show('fire', 5, false);
