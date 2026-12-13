@@ -1,11 +1,13 @@
-/* shop.js — 재화(코인 · 방지권 · 원석)와 건틀릿 소유/장착 상태, 그리고 방지권 상점. localStorage 에 저장한다.
+/* shop.js — 재화(코인 · 방지권 · 원석 · 검의 코어)와 건틀릿 소유/장착 상태, 그리고 방지권 상점. localStorage 에 저장한다.
  *   강화 로직(main.js): Shop.addCoins · addGems · useTicket · getLuck
- *   건틀릿 제작소(gauntlet-ui.js): Shop.craftGauntlet · equipGauntlet · ownsGauntlet · getGauntlet
+ *   건틀릿 제작소(gauntlet-ui.js): Shop.craftGauntlet · equipGauntlet · ownsGauntlet · getGauntlet · exchangeCores
+ *   검의 코어: 원석 CORE_GEMS(100)개를 코어 1개로 바꾼다 (되돌리기 없음). 건틀릿 제작에 원석과 함께 든다.
  *   서버가 없는 정적 페이지라 검증은 이 모듈 안에서만 한다 (불러올 때 값 정리 + 제작/장착 조건 검사). */
 (function () {
   'use strict';
   var KEY = 'swordShopV3', OLD_KEY = 'swordShopV2';
   var START_COINS = 2000;
+  var CORE_GEMS = 100;             // 검의 코어 1개 = 원석 100개
   var TICKET_PRICE = 1000;         // 방지권 1장 (main.js 의 판매가표는 +6 부터 이 값을 넘는다)
   var OLD_EQUIP_PRICE = { low: 3000, mid: 10000, top: 40000 };      // 삭제된 반지 · 목걸이 · 부적의 구매가 (환불용)
   var G = window.Gauntlets || { DEFS: [], byId: function () { return null; } };
@@ -26,12 +28,12 @@
   ];
   var P_BY_ID = {}, LOG_MAX = 30;
   POTIONS.forEach(function (p) { P_BY_ID[p.id] = p; });
-  var save = { coins: START_COINS, tickets: 0, gems: 0, gauntlets: {}, gauntlet: null, potions: {}, armed: false, plog: [] };
+  var save = { coins: START_COINS, tickets: 0, gems: 0, cores: 0, gauntlets: {}, gauntlet: null, potions: {}, armed: false, plog: [] };
   POTIONS.forEach(function (p) { save.potions[p.id] = 0; });
   try {
     var s = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY));             // 이전 저장값을 이어받는다
     if (s && typeof s.coins === 'number') {
-      save.coins = count(s.coins); save.tickets = count(s.tickets); save.gems = count(s.gems);
+      save.coins = count(s.coins); save.tickets = count(s.tickets); save.gems = count(s.gems); save.cores = count(s.cores);
       if (s.owned) Object.keys(s.owned).forEach(function (id) { save.coins += OLD_EQUIP_PRICE[id.split('_')[1]] || 0; });   // 옛 장비는 코인으로 환불
       if (s.gauntlets) G.DEFS.forEach(function (d) { if (s.gauntlets[d.id] === true) save.gauntlets[d.id] = true; });        // 아는 건틀릿만 남긴다
       if (save.gauntlets[s.gauntlet]) save.gauntlet = s.gauntlet;                                                           // 소유한 것만 장착할 수 있다
@@ -71,6 +73,7 @@
   }
   function renderWallet() {
     var h = '<span><i class="coin"></i>' + fmt(save.coins) + '</span><span class="gm"><i class="gem"></i>' + fmt(save.gems) + '</span>' +
+      '<span class="cr"><i class="core"></i>' + fmt(save.cores) + '</span>' +
       '<span class="tk">방지권 ' + save.tickets + '장</span>' + (getLuck() ? '<span class="lk">행운 +' + getLuck() + '%</span>' : '');
     wallet.innerHTML = h;
     root.querySelector('.shop-bal').innerHTML = h;
@@ -135,6 +138,15 @@
     getLuck: getLuck,
     getGems: function () { return save.gems; },
     addGems: function (n) { n = count(n); if (n) { save.gems += n; changed(); } },
+    CORE_GEMS: CORE_GEMS,
+    getCores: function () { return save.cores; },
+    // 교환: 원석 CORE_GEMS × n 개 → 코어 n 개. 원석이 모자라면 아무것도 바꾸지 않는다.
+    exchangeCores: function (n) {
+      n = count(n); if (!n) return false;
+      if (save.gems < n * CORE_GEMS) return false;
+      save.gems -= n * CORE_GEMS; save.cores += n; changed();
+      return true;
+    },
     ownsGauntlet: function (id) { return save.gauntlets[id] === true; },
     getGauntlet: function () { return save.gauntlet; },
     // ---- 포션. 서버가 없으므로 조건 검사 · 차감 · 저장을 이 함수들 안에서 한 번에 끝낸다 (중간 상태가 저장되지 않는다).
@@ -169,13 +181,14 @@
       changed();
       return drops;
     },
-    // 제작: 존재하는 건틀릿 · 미소유 · 원석 충분할 때만. 차감과 소유 기록을 한 번에 처리해 중복 제작/차감이 없다.
+    // 제작: 존재하는 건틀릿 · 미소유 · 원석과 코어가 모두 충분할 때만. 차감과 소유 기록을 한 번에 처리해 중복 제작/차감이 없다.
     craftGauntlet: function (id) {
       var d = G.byId(id);
       if (!d) return 'unknown';
       if (save.gauntlets[id]) return 'owned';
       if (save.gems < d.cost) return 'gems';
-      save.gems -= d.cost; save.gauntlets[id] = true; changed();
+      if (save.cores < (d.core || 0)) return 'cores';
+      save.gems -= d.cost; save.cores -= d.core || 0; save.gauntlets[id] = true; changed();
       return 'ok';
     },
     // 장착: 소유한 건틀릿 하나만. null 이면 해제.

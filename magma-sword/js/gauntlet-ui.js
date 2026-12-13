@@ -1,6 +1,7 @@
 /*
  * gauntlet-ui.js — 건틀릿 제작소(목록 · 3D 프리뷰 · 제작 · 장착)와 뷰어 씬 연동
- *   모델은 gauntlet.js, 원석/소유/장착 상태는 shop.js 가 맡는다.
+ *   모델은 gauntlet.js, 원석 · 검의 코어 · 소유 · 장착 상태는 shop.js 가 맡는다.
+ *   제작에는 원석과 코어가 함께 들고, 코어는 머리 줄의 교환 버튼으로 원석 100개당 1개씩 바꾼다.
  *   뷰어 씬에는 장착한 건틀릿 하나만 올리고, 프리뷰는 제작소가 열려 있을 때만 그린다.
  */
 (function () {
@@ -49,12 +50,14 @@
   // ------------------------------------------------------------------
   root.innerHTML =
     '<header class="fg-head"><button type="button" class="fg-x" aria-label="닫기"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>' +
-    '<h2>건틀릿 제작소</h2><div class="fg-gems" title="보유 원석"><i class="gem"></i><b></b></div></header>' +
+    '<h2>건틀릿 제작소</h2><div class="fg-gems" title="보유 원석"><i class="gem"></i><b class="g"></b></div>' +
+    '<div class="fg-gems" title="보유 검의 코어"><i class="core"></i><b class="c"></b></div>' +
+    '<div class="fg-ex"><button type="button" data-n="1">코어 1</button><button type="button" data-n="10">코어 10</button></div></header>' +
     '<div class="fg-main"><div class="fg-stage"><canvas class="fg-canvas"></canvas>' +
     '<div class="fg-info"><span class="fg-grade"></span><h3 class="fg-name"></h3><p class="fg-title"></p><p class="fg-stat"></p>' +
     '<button type="button" class="fg-act"></button></div></div><div class="fg-list"></div></div><div class="fg-toast"></div>';
   var el = {
-    gems: root.querySelector('.fg-gems b'), canvas: root.querySelector('.fg-canvas'), grade: root.querySelector('.fg-grade'),
+    gems: root.querySelector('.fg-gems b.g'), cores: root.querySelector('.fg-gems b.c'), ex: root.querySelectorAll('.fg-ex button'), canvas: root.querySelector('.fg-canvas'), grade: root.querySelector('.fg-grade'),
     name: root.querySelector('.fg-name'), title: root.querySelector('.fg-title'), stat: root.querySelector('.fg-stat'),
     act: root.querySelector('.fg-act'), list: root.querySelector('.fg-list'), toast: root.querySelector('.fg-toast')
   };
@@ -74,29 +77,37 @@
   }
 
   function render() {                                     // 원석 · 소유 · 장착 상태를 화면에 반영
-    var gems = Shop.getGems(), worn = Shop.getGauntlet(), d = G.byId(sel);
-    el.gems.textContent = fmt(gems);
+    var gems = Shop.getGems(), cores = Shop.getCores(), worn = Shop.getGauntlet(), d = G.byId(sel);
+    el.gems.textContent = fmt(gems); el.cores.textContent = fmt(cores);
+    el.ex.forEach(function (b) { var n = +b.getAttribute('data-n'); b.disabled = gems < n * Shop.CORE_GEMS; b.title = '원석 ' + fmt(n * Shop.CORE_GEMS) + ' → 검의 코어 ' + n; });
     G.DEFS.forEach(function (g) {
       var c = cards[g.id], own = Shop.ownsGauntlet(g.id);
       c.root.classList.toggle('sel', g.id === sel); c.root.classList.toggle('own', own); c.root.classList.toggle('worn', g.id === worn);
-      c.state.innerHTML = g.id === worn ? '장착 중' : (own ? '소유' : '<i class="gem"></i>' + fmt(g.cost));
-      c.state.classList.toggle('lack', !own && gems < g.cost);
+      c.state.innerHTML = g.id === worn ? '장착 중' : (own ? '소유' : '<i class="gem"></i>' + fmt(g.cost) + ' <i class="core"></i>' + fmt(g.core));
+      c.state.classList.toggle('lack', !own && (gems < g.cost || cores < g.core));
     });
     root.style.setProperty('--gc', d.color);
     el.grade.textContent = d.grade; el.name.textContent = d.name; el.title.textContent = d.title;
-    el.stat.innerHTML = '강화 행운 <b>+' + d.luck + '%</b> (성공 확률 ×' + (1 + d.luck / 100).toFixed(2) + ') · 필요 원석 <i class="gem"></i><b>' + fmt(d.cost) + '</b>';
+    el.stat.innerHTML = '강화 행운 <b>+' + d.luck + '%</b> (성공 확률 ×' + (1 + d.luck / 100).toFixed(2) + ') · 필요 <i class="gem"></i><b>' + fmt(d.cost) + '</b> <i class="core"></i><b>' + fmt(d.core) + '</b>';
     var own = Shop.ownsGauntlet(sel);
     if (sel === worn) { el.act.textContent = '장착 해제'; el.act.disabled = false; el.act.className = 'fg-act off'; }
     else if (own) { el.act.textContent = '장착'; el.act.disabled = false; el.act.className = 'fg-act'; }
-    else if (gems >= d.cost) { el.act.textContent = '제작 (원석 ' + fmt(d.cost) + ')'; el.act.disabled = false; el.act.className = 'fg-act'; }
-    else { el.act.textContent = '원석 부족 (' + fmt(gems) + ' / ' + fmt(d.cost) + ')'; el.act.disabled = true; el.act.className = 'fg-act'; }
+    else if (gems >= d.cost && cores >= d.core) { el.act.textContent = '제작 (원석 ' + fmt(d.cost) + ' · 코어 ' + fmt(d.core) + ')'; el.act.disabled = false; el.act.className = 'fg-act'; }
+    else if (gems < d.cost) { el.act.textContent = '원석 부족 (' + fmt(gems) + ' / ' + fmt(d.cost) + ')'; el.act.disabled = true; el.act.className = 'fg-act'; }
+    else { el.act.textContent = '검의 코어 부족 (' + fmt(cores) + ' / ' + fmt(d.core) + ')'; el.act.disabled = true; el.act.className = 'fg-act'; }
   }
+  el.ex.forEach(function (b) {                           // 원석 → 검의 코어 교환
+    b.addEventListener('click', function () {
+      var n = +b.getAttribute('data-n');
+      toast(Shop.exchangeCores(n) ? '검의 코어 ' + n + '개 교환 (원석 ' + fmt(n * Shop.CORE_GEMS) + ')' : '원석이 부족합니다 (코어 1개 = 원석 ' + Shop.CORE_GEMS + ')');
+    });
+  });
   el.act.addEventListener('click', function () {
     var d = G.byId(sel);
     if (!Shop.ownsGauntlet(sel)) {
       var res = Shop.craftGauntlet(sel);                  // 조건 검사와 차감은 Shop 이 한 번에 처리한다
       if (res === 'ok') { toast(d.name + ' 제작 완료'); showPreview(true); }
-      else toast(res === 'gems' ? '원석이 부족합니다' : '이미 소유한 건틀릿입니다');
+      else toast(res === 'gems' ? '원석이 부족합니다' : (res === 'cores' ? '검의 코어가 부족합니다' : '이미 소유한 건틀릿입니다'));
     } else if (Shop.getGauntlet() === sel) { Shop.equipGauntlet(null); toast(d.name + ' 해제'); }
     else if (Shop.equipGauntlet(sel)) toast(d.name + ' 장착');
   });

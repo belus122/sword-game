@@ -36,21 +36,42 @@
   if (PERF.low) renderer.shadowMap.autoUpdate = false;  // 저사양: 그림자 지도는 두 프레임에 한 번만 다시 그린다 (frame 참고)
 
   var scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0c0706);
-  scene.fog = new THREE.Fog(0x0c0706, 14, 32);
+  var SKY_HORIZON = 0xc9dcea, SKY_ZENITH = 0x4f8ad4;
+  scene.background = new THREE.Color(SKY_HORIZON);
+  scene.fog = new THREE.Fog(SKY_HORIZON, 60, 480);
 
-  var camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-  camera.position.set(2.4, 2.6, 11.6);
-
-  var controls = new THREE.OrbitControls(camera, canvas);
-  controls.target.set(0, 1.85, 0);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
-  controls.enablePan = false;
-  controls.minDistance = 2.2;      // 확대 한계
-  controls.maxDistance = 19;       // 축소 한계
-  controls.maxPolarAngle = Math.PI * 0.56;
-  controls.update();
+  // ------------------------------------------------------------------
+  // 1인칭 시점 — 서 있는 유저의 눈높이에서 앞에 떠 있는 검을 내려다본다 (손은 그리지 않는다)
+  //   카메라 위치는 고정, 드래그로 고개만 돌린다
+  // ------------------------------------------------------------------
+  var camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+  var EYE = new THREE.Vector3(0, 4.0, 9.6);            // 눈높이 (바닥에서 약 5.4)
+  var LOOK_AT = new THREE.Vector3(0, 1.0, 0);         // 검보다 조금 아래를 봐서 검이 아래쪽 버튼 위로 오게 한다
+  camera.rotation.order = 'YXZ';
+  camera.position.copy(EYE);
+  var BASE_PITCH = Math.atan2(LOOK_AT.y - EYE.y, EYE.z - LOOK_AT.z);
+  var look = { yaw: 0, pitch: 0, ty: 0, tp: 0, drag: null };
+  canvas.addEventListener('pointerdown', function (e) {
+    look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing';
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var d = look.drag; if (!d || d.id !== e.pointerId) return;
+    var k = 2.2 / Math.max(320, canvas.clientHeight);                 // 화면 높이만큼 끌면 약 126°
+    look.ty = Math.max(-0.9, Math.min(0.9, look.ty - (e.clientX - d.x) * k));
+    look.tp = Math.max(-0.5, Math.min(0.75, look.tp - (e.clientY - d.y) * k));
+    d.x = e.clientX; d.y = e.clientY;
+  });
+  function endLook(e) { if (look.drag && look.drag.id === e.pointerId) { look.drag = null; canvas.style.cursor = ''; } }
+  canvas.addEventListener('pointerup', endLook);
+  canvas.addEventListener('pointercancel', endLook);
+  canvas.addEventListener('dblclick', function () { look.ty = 0; look.tp = 0; });     // 더블클릭: 시선 되돌리기
+  function updateLook(t, dt) {
+    var a = Math.min(1, dt * 10);
+    look.yaw += (look.ty - look.yaw) * a; look.pitch += (look.tp - look.pitch) * a;
+    camera.position.set(EYE.x, EYE.y + Math.sin(t * 1.1) * 0.02, EYE.z);    // 아주 작은 숨쉬기 흔들림
+    camera.rotation.set(BASE_PITCH + look.pitch, look.yaw, 0);
+  }
 
   // 금속/얼음 반사용 환경맵 (코드로 만든 작은 스튜디오, 테마별)
   var ENV_PANELS = {
@@ -58,7 +79,8 @@
     radiance: { bg: 0x05080f, panels: [[1.3, 1.5, 1.8, 0, 9, 2, 8, 8], [1.5, 1.15, 0.5, 9, 1, 3, 5, 9], [0.3, 0.6, 1.2, -9, 2, -3, 5, 9], [0.7, 0.85, 1.1, -2, 1, 10, 4, 6]] },    // +21 신검
     apostolos: { bg: 0x04090d, panels: [[0.9, 1.5, 1.5, 0, 9, 2, 8, 8], [0.5, 0.9, 1.7, 9, 1, 3, 5, 9], [1.5, 0.3, 0.35, -9, 2, -3, 5, 9], [1.2, 1.0, 0.6, -2, 1, 10, 4, 6]] },    // +22 사도검 (청록 천장 · 푸른 판 · 붉은 판 · 금빛 판)
     illusionary: { bg: 0x02030a, panels: [[1.6, 1.7, 1.9, 0, 9, 2, 8, 8], [0.1, 0.4, 1.8, 9, 1, 3, 5, 9], [0.06, 0.25, 1.2, -9, 2, -3, 5, 9], [1.3, 1.4, 1.6, -2, 1, 10, 4, 6]] },   // +23 환상검 (흰 천장 · 파란 판 둘 · 흰 판)
-    lucid: { bg: 0x07051a, panels: [[1.5, 1.5, 1.8, 0, 9, 2, 8, 8], [0.7, 0.3, 1.5, 9, 1, 3, 5, 9], [1.3, 0.4, 0.95, -9, 2, -3, 5, 9], [1.1, 1.05, 1.4, -2, 1, 10, 4, 6]] }   // +24 자각몽의 양날검 (흰 천장 · 보라 판 · 분홍 판 · 라벤더 판)
+    lucid: { bg: 0x07051a, panels: [[1.5, 1.5, 1.8, 0, 9, 2, 8, 8], [0.7, 0.3, 1.5, 9, 1, 3, 5, 9], [1.3, 0.4, 0.95, -9, 2, -3, 5, 9], [1.1, 1.05, 1.4, -2, 1, 10, 4, 6]] },   // +24 자각몽의 양날검 (흰 천장 · 보라 판 · 분홍 판 · 라벤더 판)
+    singularity: { bg: 0x010102, panels: [[0.8, 0.85, 0.95, 0, 9, 2, 8, 8], [1.4, 0.7, 0.25, 9, 1, 3, 5, 9], [0.25, 0.28, 0.36, -9, 2, -3, 5, 9], [0.5, 0.5, 0.55, -2, 1, 10, 4, 6]] }   // +25 특이점검 (희미한 흰 천장 · 주황 판 · 어두운 회청색 판)
   };
   var envMaps = {};
   (function buildEnvironments() {
@@ -77,12 +99,87 @@
   })();
 
   // ------------------------------------------------------------------
+  // 평원 배경 — 하늘 · 풀밭 · 먼 언덕 · 풀 포기 · 구름 (전부 코드로 만든다)
+  // ------------------------------------------------------------------
+  function buildPlains() {
+    var sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color(SKY_ZENITH) }, bottom: { value: new THREE.Color(SKY_HORIZON) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.55)), 1.0); }'
+    }));
+    sky.renderOrder = -1; scene.add(sky);
+
+    var gc = document.createElement('canvas'); gc.width = gc.height = 256;      // 풀밭 결 (얼룩진 초록 + 짧은 풀잎 선)
+    var g = gc.getContext('2d'), i;
+    g.fillStyle = '#5f8a3a'; g.fillRect(0, 0, 256, 256);
+    for (i = 0; i < 60; i++) {
+      g.fillStyle = 'rgba(' + (Math.random() < 0.5 ? '70,110,40' : '120,150,60') + ',0.25)';
+      g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, 10 + Math.random() * 30, 0, Math.PI * 2); g.fill();
+    }
+    for (i = 0; i < 1400; i++) {
+      var x = Math.random() * 256, y = Math.random() * 256;
+      g.strokeStyle = Math.random() < 0.5 ? 'rgba(45,80,25,0.55)' : 'rgba(150,180,80,0.45)';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 3, y - 3 - Math.random() * 4); g.stroke();
+    }
+    var gTex = new THREE.CanvasTexture(gc);
+    gTex.wrapS = gTex.wrapT = THREE.RepeatWrapping; gTex.repeat.set(90, 90); gTex.encoding = THREE.sRGBEncoding;
+    gTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    var mat = new THREE.MeshStandardMaterial({ map: gTex, color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: 0.05 });
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), mat);
+    ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
+    scene.add(ground);
+
+    var hillMat = new THREE.MeshStandardMaterial({ color: 0x55803a, roughness: 1, metalness: 0, flatShading: true });
+    var hillGeo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    for (i = 0; i < 22; i++) {                                               // 지평선을 두르는 낮은 언덕
+      var a = i / 22 * Math.PI * 2 + Math.random() * 0.2, r = 150 + Math.random() * 90;
+      var hill = new THREE.Mesh(hillGeo, hillMat);
+      hill.scale.set(40 + Math.random() * 50, 8 + Math.random() * 16, 30 + Math.random() * 30);
+      hill.position.set(Math.cos(a) * r, GROUND_Y - 1, Math.sin(a) * r); hill.rotation.y = Math.random() * Math.PI;
+      scene.add(hill);
+    }
+
+    var tufts = PERF.low ? 500 : 1400;                                       // 가까운 풀 포기
+    var bladeGeo = new THREE.ConeGeometry(0.04, 0.32, 3); bladeGeo.translate(0, 0.16, 0);
+    var blades = new THREE.InstancedMesh(bladeGeo, new THREE.MeshStandardMaterial({ color: 0x5d8f34, roughness: 0.9, flatShading: true }), tufts);
+    var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+    for (i = 0; i < tufts; i++) {
+      var ang = Math.random() * Math.PI * 2, rad = 2.8 + Math.pow(Math.random(), 0.7) * 34;
+      p.set(Math.cos(ang) * rad, GROUND_Y, Math.sin(ang) * rad);
+      e.set((Math.random() - 0.5) * 0.5, Math.random() * Math.PI, (Math.random() - 0.5) * 0.5); q.setFromEuler(e);
+      var s = 0.6 + Math.random() * 0.9; sc.set(s, s * (0.7 + Math.random() * 0.8), s);
+      blades.setMatrixAt(i, m4.compose(p, q, sc));
+      blades.setColorAt(i, col.setHSL(0.24 + Math.random() * 0.06, 0.5, 0.28 + Math.random() * 0.14));
+    }
+    scene.add(blades);
+
+    var cc = document.createElement('canvas'); cc.width = 128; cc.height = 64;   // 구름
+    var cg2 = cc.getContext('2d');
+    for (i = 0; i < 9; i++) {
+      var gx = 20 + Math.random() * 88, gy = 26 + Math.random() * 14, gr = 14 + Math.random() * 12;
+      var rg = cg2.createRadialGradient(gx, gy, 0, gx, gy, gr);
+      rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+      cg2.fillStyle = rg; cg2.fillRect(0, 0, 128, 64);
+    }
+    var cloudMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cc), fog: false, depthWrite: false, transparent: true, opacity: 0.85 });
+    for (i = 0; i < 9; i++) {
+      var ca = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, cr = 220 + Math.random() * 100;
+      var cloud = new THREE.Sprite(cloudMat);
+      cloud.position.set(Math.cos(ca) * cr, 45 + Math.random() * 50, Math.sin(ca) * cr);
+      var cs = 60 + Math.random() * 60; cloud.scale.set(cs, cs * 0.4, 1);
+      scene.add(cloud);
+    }
+    return mat;
+  }
+
+  // ------------------------------------------------------------------
   // 조명 + 그림자
   // ------------------------------------------------------------------
-  var hemi = new THREE.HemisphereLight(0x6a4a40, 0x060404, 0.4);
+  var hemi = new THREE.HemisphereLight(0xbcd8ff, 0x4d6b2c, 0.75);      // 낮 하늘 / 풀밭 반사
   scene.add(hemi);
 
-  var key = new THREE.DirectionalLight(0xfff4ea, 1.15);
+  var key = new THREE.DirectionalLight(0xfff1d8, 1.5);                 // 햇빛
   key.position.set(3.5, 9, 5);
   key.castShadow = true;
   key.shadow.mapSize.set(PERF.low ? 1024 : 2048, PERF.low ? 1024 : 2048);
@@ -105,12 +202,9 @@
   // 바닥 / 받침대 (그림자를 받는다)
   // ------------------------------------------------------------------
   var GROUND_Y = -1.35;
-  var groundMat = new THREE.MeshStandardMaterial({ color: 0x070404, roughness: 0.95, metalness: 0.05, envMapIntensity: 0.12 });
-  var ground = new THREE.Mesh(new THREE.CircleGeometry(16, 64), groundMat);
-  ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
-  scene.add(ground);
+  var groundMat = buildPlains();
 
-  var pedestalMat = new THREE.MeshStandardMaterial({ color: 0x140d0c, roughness: 0.7, metalness: 0.3, flatShading: true, envMapIntensity: 0.35 });
+  var pedestalMat = new THREE.MeshStandardMaterial({ color: 0x2a2723, roughness: 0.9, metalness: 0, flatShading: true, envMapIntensity: 0.08 });      // 풀밭 위의 돌 받침대
   var pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.1, 0.16, 8), pedestalMat);
   pedestal.position.y = GROUND_Y + 0.08; pedestal.receiveShadow = true; pedestal.castShadow = true;
   scene.add(pedestal);
@@ -196,12 +290,10 @@
 
   function applySceneTheme(theme, c) {            // c.scene / c.env 가 있으면(+21) 그것을 쓴다
     var s = (c && c.scene) || SwordModel.THEMES[theme].scene;
-    scene.background.set(s.bg); scene.fog.color.set(s.bg);
-    scene.environment = envMaps[(c && c.env) || theme];
-    groundMat.color.set(s.ground); pedestalMat.color.set(s.pedestal);
-    rim.color.set(s.rim); hemi.color.set(s.hemi); burst.color.set(s.burst);
+    scene.environment = envMaps[(c && c.env) || theme];        // 배경(평원)·바닥·받침대 색은 테마와 상관없이 고정
+    rim.color.set(s.rim); burst.color.set(s.burst);
     fill.color.set(s.fill || 0x7f95c8); fill.intensity = s.fill ? 0.8 : 0.25;      // +22: 보조광이 붉다 (윤곽광은 푸르다)
-    document.body.className = 'theme-' + theme + (c && c.lucid ? ' lucid' : c && c.illusionary ? ' illusionary' : (c && c.apostolos ? ' apostolos' : (c && c.radiance ? ' radiance' : '')));
+    document.body.className = 'theme-' + theme + (c && c.singularity ? ' singularity' : c && c.lucid ? ' lucid' : c && c.illusionary ? ' illusionary' : (c && c.apostolos ? ' apostolos' : (c && c.radiance ? ' radiance' : '')));
   }
 
   // ------------------------------------------------------------------
@@ -422,8 +514,9 @@
   //   +22 는 apostolos.html (APOSTOLOS · THE FORGOTTEN SANCTUARY, 90초). 건너뛰어도 +22 검이 지급된다.
   //   +23 은 illusionary.html (ILLUSIONARY, 120초). 건너뛰어도 +23 검이 지급된다.
   //   +24 는 lucid.html (LUCID DREAM, 300초). 건너뛰어도 +24 검이 지급된다.
+  //   +25 는 singularity.html (SINGULARITY, 60초). 건너뛰어도 +25 검이 지급된다.
   var HELL_WAIT = 40000;
-  var CUTS = { 20: 'sovereign.html?embed=1', 21: 'radiance.html?embed=1', 22: 'apostolos.html?embed=1', 23: 'illusionary.html?embed=1', 24: 'lucid.html?embed=1' };
+  var CUTS = { 20: 'sovereign.html?embed=1', 21: 'radiance.html?embed=1', 22: 'apostolos.html?embed=1', 23: 'illusionary.html?embed=1', 24: 'lucid.html?embed=1', 25: 'singularity.html?embed=1' };
   var hell = { box: document.getElementById('hell'), skip: document.getElementById('hell-skip'), frame: null, ready: false, on: false, timer: 0, done: null };
   function loadHell(src) {
     if (hell.frame && hell.src === src) return;
@@ -485,7 +578,7 @@
   })(i);
 
   // 강화 확률 — RATES[n] = +(n-1) → +n 성공 확률(%). 실패하면 +0 으로 돌아간다.
-  var RATES = [0, 100, 100, 99, 97, 95, 92, 88, 84, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 2.5];
+  var RATES = [0, 100, 100, 99, 97, 95, 92, 88, 84, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 2.5, 1];
   el.rates = document.getElementById('rates'); el.hint = document.getElementById('hint');
   el.ratesBtn = document.getElementById('btn-rates'); el.sell = document.getElementById('btn-sell');
   var HINT_DEFAULT = el.hint.textContent;
@@ -507,8 +600,8 @@
   //   NEED 가 단계마다 커지는 까닭: 1장으로 늘 막을 수 있으면 판매 코인으로 방지권을 무한히 사서 +24 까지 약 100번 만에 간다.
   //   판매가 SELL 은 +11 부터 '그 단계까지 쓴 방지권 값'보다 낮게 잡아, 높은 단계일수록 판매로 본전을 다 찾지 못한다.
   //   +6 부터 판매가가 방지권 1장 값(1000)을 넘는다 → +5 이하로 파는 건 손해, +6 이상부터 이익.
-  var NEED = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12, 30, 80, 200, 1000];
-  var SELL = [0, 50, 100, 200, 400, 700, 1500, 2300, 3400, 5000, 7000, 8400, 10000, 12000, 14000, 17000, 20000, 24000, 29000, 35000, 42000, 62000, 160000, 540000, 8800000];
+  var NEED = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12, 30, 80, 200, 1000, 5000];
+  var SELL = [0, 50, 100, 200, 400, 700, 1500, 2300, 3400, 5000, 7000, 8400, 10000, 12000, 14000, 17000, 20000, 24000, 29000, 35000, 42000, 62000, 160000, 540000, 8800000, 350000000];
   function reward(n) { return n * 10; }
   var busy = false;               // 포션 연출 · WARPER 진행 중에는 강화 · 판매 · 단계 변경을 모두 막는다
   function idle() { return !busy && !cine.on && !hell.on; }
@@ -540,7 +633,7 @@
     }
   }
   // 검을 팔면 코인과 함께 원석 GEMS[n] 을 받는다 (건틀릿 제작 재료). +6 부터 나오고, 높은 단계로 팔수록 시도 1회당 원석이 많다.
-  var GEMS = [0, 0, 0, 0, 0, 0, 9, 14, 19, 26, 34, 44, 57, 74, 96, 120, 160, 210, 270, 350, 520, 1900, 6600, 27000, 470000];
+  var GEMS = [0, 0, 0, 0, 0, 0, 9, 14, 19, 26, 34, 44, 57, 74, 96, 120, 160, 210, 270, 350, 520, 1900, 6600, 27000, 470000, 20000000];
   var selling = false;            // 판매 후 검이 +0 으로 바뀔 때까지 다시 팔 수 없다 (코인 · 원석 중복 지급 방지)
   function sellSword() {
     if (selling || level < 1 || !idle()) return;
@@ -624,7 +717,7 @@
     for (var si = 0; si < stageAnim.length; si++) stageAnim[si](t);
     for (var fi = 0; fi < frameHooks.length; fi++) frameHooks[fi](t, dt);     // 건틀릿 등 외부 모듈의 프레임 갱신
     cineFrame();
-    controls.update();
+    updateLook(t, dt);
     if (PERF.low && (frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
     if (!(hell.on && hell.ready) && !state.hold) renderer.render(scene, camera);    // 컷신 중 · 화면을 가리는 창이 떠 있을 때는 뷰어를 그리지 않는다
     requestAnimationFrame(frame);

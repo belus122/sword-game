@@ -5,7 +5,7 @@
  * (외부 이미지 / 2D 스프라이트로 검을 표현하지 않는다)
  *
  * 공개 API (window.SwordModel)
- *   MAX_LEVEL                    최대 강화 단계 (24)
+ *   MAX_LEVEL                    최대 강화 단계 (25)
  *   THEMES                       테마 정의 { fire }
  *   getConfig(theme, level)      해당 단계의 설정 (이름, 색, 재질, 형상 파라미터)
  *   createSword(level, theme)    절차적(코드) 검 생성  -> handle
@@ -24,12 +24,13 @@
 (function (global) {
   'use strict';
   var THREE = global.THREE;
-  var MAX_LEVEL = 24;      // 0~10: 기본 성장, 11~20: 초월 성장 (0~10 의 모습은 그대로 유지된다), 21: 절대 — 신검 THE ABSOLUTE RADIANCE (js/radiance/ar-sword.js),
+  var MAX_LEVEL = 25;      // 0~10: 기본 성장, 11~20: 초월 성장 (0~10 의 모습은 그대로 유지된다), 21: 절대 — 신검 THE ABSOLUTE RADIANCE (js/radiance/ar-sword.js),
                            // 22: 사도 — 사도검 APOSTOLOS (js/apostolos/ap-sword.js), 23: 환상 — 환상검 ILLUSIONARY (js/illusionary/il-sword.js),
-                           // 24: 자각 — 자각몽의 양날검 LUCID DREAM (js/lucid/ld-sword.js)
+                           // 24: 자각 — 자각몽의 양날검 LUCID DREAM (js/lucid/ld-sword.js), 25: 특이점 — 특이점검 SINGULARITY (js/singularity/sg-sword.js)
   var RADIANCE_SCENE = { bg: 0x05070d, ground: 0x04060b, pedestal: 0x10151f, rim: 0x91cfff, hemi: 0x4a5f80, burst: 0xffd76a };
   var ILLUSIONARY_SCENE = { bg: 0x02030a, ground: 0x020309, pedestal: 0x0a0e1c, rim: 0x1f6dff, fill: 0xdfeaff, hemi: 0x2a4a9a, burst: 0x6fb4ff };            // 검은 공간 · 전기 파랑의 윤곽광 · 흰 보조광
   var LUCID_SCENE = { bg: 0x07051a, ground: 0x06041a, pedestal: 0x15102e, rim: 0xb48cff, fill: 0xff9ad8, hemi: 0x4a3a9a, burst: 0xd9c8ff };                  // 짙은 남보라 공간 · 라벤더 윤곽광 · 분홍 보조광
+  var SINGULARITY_SCENE = { bg: 0x010102, ground: 0x020203, pedestal: 0x08080a, rim: 0xffb070, fill: 0x8f9bb0, hemi: 0x3a3c46, burst: 0xffffff };            // 순흑의 공간 · 주황백색 윤곽광 · 차가운 보조광
   var APOSTOLOS_SCENE = { bg: 0x04090d, ground: 0x03070a, pedestal: 0x0e161c, rim: 0x4f9bff, fill: 0xff1e36, hemi: 0x2a6a70, burst: 0xffd27a };      // 청록 성소 · 푸른 윤곽광 · 붉은 보조광
 
   // ------------------------------------------------------------------
@@ -41,7 +42,7 @@
       names: ['식은 흑요석 검', '잿불의 검', '불씨 품은 검', '용암맥의 검', '화염송곳니', '작열의 대검',
         '마그마 군주의 검', '홍염의 심판', '화룡의 숨결', '멸화검 이그니스', '태초의 불꽃 · 프로메테온',
         '겁화의 검', '용심장의 검', '쌍염의 망령검', '삼중 화륜검', '나선 업화검',
-        '홍련 만다라', '천검 화신', '불사조의 날개', '일식의 기둥', '태양검 솔 인빅투스', 'THE ABSOLUTE RADIANCE', 'APOSTOLOS', 'ILLUSIONARY', 'LUCID DREAM'],
+        '홍련 만다라', '천검 화신', '불사조의 날개', '일식의 기둥', '태양검 솔 인빅투스', 'THE ABSOLUTE RADIANCE', 'APOSTOLOS', 'ILLUSIONARY', 'LUCID DREAM', 'SINGULARITY'],
       descs: ['불씨가 꺼진 무딘 철검', '칼날 속에서 잿불이 희미하게 살아난다', '가드의 결정에 불씨가 깃든다',
         '칼날 중심에 용암의 맥이 흐르고 가시가 돋는다', '불티가 피어오르기 시작한다', '양날이 불꽃처럼 일렁인다',
         '떠다니는 송곳니 칼날이 검을 호위한다', '불의 고리가 칼날을 감싼다', '불꽃 파편이 궤도를 돌고 칼날이 타오른다',
@@ -54,7 +55,8 @@
         '잊힌 천상의 문명이 봉인한 신검 — 절대의 광휘',
         '잊힌 성소의 두 사도 — 진홍의 심판과 푸른 영원이 한 자루에 깃들었다',
         '첫 별에서 태어난 환상의 검 — 네 개의 세계를 지나 꿈의 끝에서 깨어났다',
-        '꿈의 중심에서 찾은 고대의 양날검 — 깨어난 곳조차 누군가의 꿈이었다'],
+        '꿈의 중심에서 찾은 고대의 양날검 — 깨어난 곳조차 누군가의 꿈이었다',
+        '모든 검을 삼킨 특이점에서 태어난 검 — 빛조차 이 검신을 떠나지 못한다'],
       emissive: 0xff2a00,
       body: [[0, 0x1b1a1a], [2, 0x241210], [5, 0x1a0706], [10, 0x0d0202], [20, 0x0a0302]],
       edge: [[0, 0x3c3836], [2, 0x5a1a10], [5, 0x86200c], [10, 0xa82c08], [15, 0xc84a0c], [20, 0xe8902a]],
@@ -109,7 +111,7 @@
     var c = {
       theme: id, level: k, kb: kb, u: u, v: v, ice: ice, bolt: bolt, def: th,
       name: th.names[k], desc: th.descs[k],
-      tier: k >= 24 ? '자각' : k >= 23 ? '환상' : k >= 22 ? '사도' : k >= 21 ? '절대' : k >= 20 ? '신화' : (k > 10 ? '초월' : (k === 10 ? '전설' : (k >= 5 ? '영웅' : '일반'))),
+      tier: k >= 25 ? '특이점' : k >= 24 ? '자각' : k >= 23 ? '환상' : k >= 22 ? '사도' : k >= 21 ? '절대' : k >= 20 ? '신화' : (k > 10 ? '초월' : (k === 10 ? '전설' : (k >= 5 ? '영웅' : '일반'))),
       body: ramp(th.body, k), edge: edge, guard: ramp(th.guard, k),
       wrap: ramp(th.wrap, k), glowColor: ramp(th.glowColor, k),
       trim: k > 10 ? ramp(th.trim, k) : edge,
@@ -143,7 +145,12 @@
       halo: k >= 7, orbit: k >= 8 ? (kb - 7) * 3 + Math.floor((k - kb) * 0.6) : 0,
       aura: k >= 8, sigil: k >= 10
     };
-    if (k >= 24) {             // +24: 은과 금의 양날검 — 보라 · 분홍 · 라벤더의 꿈
+    if (k >= 25) {             // +25: 빛을 반사하지 않는 검정 — 날 가장자리의 광자 고리와 가드의 강착원반만 빛난다
+      c.singularity = true; c.scene = SINGULARITY_SCENE; c.env = 'singularity';
+      c.def = Object.assign({}, th, { emissive: 0xff9a4a });
+      c.glowColor = new THREE.Color(0xffb46a); c.accent = new THREE.Color(0xffffff); c.accent2 = new THREE.Color(0xff9a4a);
+      c.guard = new THREE.Color(0x050506); c.trim = new THREE.Color(0xffb46a);
+    } else if (k >= 24) {      // +24: 은과 금의 양날검 — 보라 · 분홍 · 라벤더의 꿈
       c.lucid = true; c.scene = LUCID_SCENE; c.env = 'lucid';
       c.def = Object.assign({}, th, { emissive: 0x8f5bff });
       c.glowColor = new THREE.Color(0xc9b6ff); c.accent = new THREE.Color(0xffffff); c.accent2 = new THREE.Color(0xff72d2);
@@ -483,6 +490,12 @@
   // ------------------------------------------------------------------
   function createSword(level, themeId) {
     var c = getConfig(themeId || 'fire', level), th = c.def, k = c.level, u = c.u, ice = c.ice, bolt = c.bolt;
+    if (c.singularity && global.SingularitySword) { // +25 특이점검: 컷신과 같은 모델을 쓴다
+      var sg = global.SingularitySword.build({ scale: 1 });
+      sg.set({ form: 1, ring: 1, runes: 1, power: 0.3 });
+      sg.group.traverse(function (o) { if (o.isMesh && !o.userData.noShadow && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
+      return makeHandle(sg.group, sg.parts, c, function (t) { sg.update(t); });
+    }
     if (c.lucid && global.LucidSword) {             // +24 자각몽의 양날검: 컷신과 같은 모델을 쓴다 (손잡이가 가운데라 뷰어의 회전축에 맞춰 올려 놓는다)
       var ls = global.LucidSword.build({ scale: 1.75 }), lw = new THREE.Group();
       ls.group.position.y = 1.0; lw.add(ls.group); ls.set({ runes: 1, power: 0.7, core: 1 });
