@@ -1,7 +1,8 @@
 /*
- * gauntlet.js — 초월 건틀릿 7종(모두 각진 블록 손)의 3D 모델 · 애니메이션 · 이펙트 (Three.js, 전부 코드로 만든다)
+ * gauntlet.js — 초월 건틀릿(모두 각진 블록 손)의 3D 모델 · 애니메이션 · 이펙트 (Three.js, 전부 코드로 만든다)
  *   Gauntlets.DEFS                    목록 (이름 · 등급 · 필요 원석 cost · 필요 검의 코어 core · 행운)
  *   Gauntlets.create(id, {instant})   인스턴스 생성. instant 가 아니면 장착 연출부터 시작한다
+ *   soon 인 건틀릿은 목록에만 있고 create 가 null 을 돌려준다
  *     inst.group                      씬에 붙이는 루트 (위치 · 크기는 호출하는 쪽이 정한다)
  *     inst.update(t, dt, camera)      매 프레임 호출. 프레임마다 새 객체를 만들지 않는다
  *     inst.unequip() → inst.dead      해제 연출 후 dead 가 true 가 되면 dispose() 한다
@@ -17,8 +18,18 @@
     { id: 'rune', name: 'RUNE BASTION', title: '각인의 수호자', grade: 'Ancient', color: '#d6ff5c', cost: 4000, core: 20, luck: 4, scale: 1.05 },
     { id: 'crown', name: 'CELESTIAL CROWN', title: '천상의 왕관', grade: 'Mythic', color: '#ffd66b', cost: 8000, core: 40, luck: 5, scale: 1.1 },
     { id: 'blood', name: 'BLOOD ECLIPSE', title: '혈월의 종말', grade: 'Divine', color: '#ff4458', cost: 30000, core: 150, luck: 7, scale: 1.15 },
-    { id: 'sing', name: 'SINGULARITY', title: '특이점', grade: 'Transcendent', color: '#b9a2ff', cost: 100000, core: 500, luck: 10, scale: 1.45 }
+    { id: 'sing', name: 'SINGULARITY', title: '특이점', grade: 'Transcendent', color: '#b9a2ff', cost: 100000, core: 500, luck: 10, scale: 1.45 },
+    // 신규 5종: ash 소멸의 재 · offer 제단에 바칠 검 { lv 최소 단계, n 자루 } · all 앞의 신규 4종을 모두 보유. soon = 3D 모델이 아직 없어 제작 · 봉헌을 막아 둔 것
+    { id: 'solar', name: 'SOLAR FORGE', title: '태양의 대장간', grade: 'Eternal', color: '#ff8a2b', cost: 100000, core: 500, ash: 200, offer: { lv: 21, n: 3 }, luck: 11, perk: '소멸의 재 획득 +30%', scale: 1.4, view: 1.16 },
+    { id: 'abyss', name: 'ABYSS LEVIATHAN', title: '심연의 괴수', grade: 'Eternal', color: '#2fd6c0', cost: 150000, core: 700, ash: 400, offer: { lv: 22, n: 3 }, luck: 12, perk: '검 판매 원석 +10%', scale: 1.4, view: 1.12 },
+    { id: 'chrono', name: 'CHRONO ARBITER', title: '시간의 심판자', grade: 'Eternal', color: '#d8b04a', cost: 200000, core: 1000, ash: 900, offer: { lv: 23, n: 2 }, luck: 13, perk: '실패 시 10% 확률로 되감기', scale: 1.4, view: 1.12 },
+    { id: 'mono', name: 'MONOCHROME ORACLE', title: '흑백의 예언자', grade: 'Eternal', color: '#f2f2f2', cost: 300000, core: 1500, ash: 2000, offer: { lv: 23, n: 5 }, luck: 14, perk: '강화 중 포션 획득 1.5배', scale: 1.4, view: 1.08 },
+    { id: 'lunar', name: 'LUNAR EMPRESS', title: '월화의 여제', grade: 'Eternal', color: '#d9ccff', cost: 400000, core: 2000, ash: 4000, offer: { lv: 24, n: 1 }, all: ['solar', 'abyss', 'chrono', 'mono'], luck: 16, perk: '강화 100회마다 50% 확률로 다음 2강 확정', scale: 1.4, view: 1.1 }
   ];
+  // 목록에 보이는 한 줄 설명. {중괄호} 안은 건틀릿 색으로 칠한다
+  var LINES = { rose: '{장미}는 가시로 왕좌를 지킨다.', frost: '이 손은 정말로 {차갑다}.', void: '{공허}가 마지막 노래를 부른다.', rune: '새겨진 {룬}이 부서짐을 막는다.', crown: '{하늘}이 허락한 자의 손.', blood: '{붉은 달}이 뜨면 끝이 시작된다.', sing: '모든 것은 {한 점}으로 돌아간다.',
+    solar: '{태양}을 두드려 만든 손.', abyss: '{심해}가 이쪽을 보고 있다.', chrono: '{시간}은 두 번 심판한다.', mono: '색을 버리고 {답}을 얻었다.', lunar: '{달}과 꽃이 그녀에게 고개를 숙인다.' };
+  DEFS.forEach(function (d) { d.line = LINES[d.id]; });
   var BY_ID = {};
   DEFS.forEach(function (d) { BY_ID[d.id] = d; });
   window.Gauntlets = { DEFS: DEFS, byId: function (id) { return BY_ID[id] || null; }, create: function () { return null; } };
@@ -73,6 +84,7 @@
   function metal(color, rough, emissive, glow) {
     return new THREE.MeshStandardMaterial({ color: color, metalness: 1, roughness: rough, emissive: emissive || 0x000000, emissiveIntensity: glow || 0, envMapIntensity: 1.5 });
   }
+  var ONE_C = new THREE.Color(1, 1, 1);
   function basic(color) { return new THREE.MeshBasicMaterial({ color: color, toneMapped: false }); }
   function shader(vs, fs, uniforms, additive, side) {
     return new THREE.ShaderMaterial({
@@ -419,6 +431,27 @@
       g.lineWidth = 9; g.arc(0, -10, 62, 0, TAU); g.stroke();
       g.beginPath(); g.arc(0, -10, 62, -0.5 * Math.PI, 0.5 * Math.PI); g.arc(-22, -10, 56, 0.5 * Math.PI, -0.5 * Math.PI, true); g.fill();
       for (i = -1; i <= 1; i++) g.fillRect(i * 28 - 4, 56, 8, 26 + (i === 0 ? 14 : 0));
+    } else if (kind === 'solar') {                       // 열두 갈래 햇살과 가운데의 모루
+      for (i = 0; i < 12; i++) { g.save(); g.rotate(i / 12 * TAU); g.moveTo(-9, -58); g.lineTo(0, i % 2 ? -76 : -92); g.lineTo(9, -58); g.restore(); }
+      g.stroke(); g.beginPath(); g.arc(0, 0, 50, 0, TAU); g.stroke();
+      g.beginPath(); g.moveTo(-34, -18); g.lineTo(30, -18); g.lineTo(30, -4); g.lineTo(10, 4); g.lineTo(10, 14); g.lineTo(22, 26); g.lineTo(-22, 26); g.lineTo(-10, 14); g.lineTo(-10, 4); g.closePath(); g.fill();
+    } else if (kind === 'abyss') {                       // 삼지창과 그 아래의 물결
+      g.lineWidth = 9; g.moveTo(0, 62); g.lineTo(0, -70); g.moveTo(-44, -52); g.lineTo(-44, -18); g.quadraticCurveTo(-42, 8, 0, 8); g.quadraticCurveTo(42, 8, 44, -18); g.lineTo(44, -52); g.stroke();
+      [[-44, -52], [0, -70], [44, -52]].forEach(function (p) { g.beginPath(); g.moveTo(p[0], p[1] - 20); g.lineTo(p[0] + 13, p[1] + 8); g.lineTo(p[0] - 13, p[1] + 8); g.fill(); });
+      g.lineWidth = 5; for (i = 0; i < 2; i++) { g.beginPath(); for (j = -80; j <= 80; j += 4) { var wy = 44 + i * 22 + Math.sin(j / 80 * TAU) * 8; if (j > -80) g.lineTo(j, wy); else g.moveTo(j, wy); } g.stroke(); }
+    } else if (kind === 'chrono') {                       // 시계판 위에 놓인 심판의 저울
+      g.lineWidth = 5; g.arc(0, 0, 86, 0, TAU); g.stroke(); for (i = 0; i < 12; i++) { g.save(); g.rotate(i / 12 * TAU); g.fillRect(-2.5, -84, 5, i % 3 ? 9 : 18); g.restore(); }
+      g.lineWidth = 6; g.beginPath(); g.moveTo(0, -46); g.lineTo(0, 46); g.moveTo(-24, 48); g.lineTo(24, 48); g.moveTo(-46, -30); g.lineTo(46, -30); g.stroke(); g.lineWidth = 3;
+      for (i = -1; i <= 1; i += 2) { g.beginPath(); g.moveTo(i * 44 - 18, 10); g.lineTo(i * 44, -30); g.lineTo(i * 44 + 18, 10); g.stroke(); g.beginPath(); g.arc(i * 44, 10, 18, 0, Math.PI); g.fill(); }
+    } else if (kind === 'mono') {                         // 태극 무늬 눈
+      g.lineWidth = 6; g.moveTo(-90, 0); g.quadraticCurveTo(0, -88, 90, 0); g.quadraticCurveTo(0, 88, -90, 0); g.stroke();
+      g.beginPath(); g.arc(0, 0, 36, 0, TAU); g.stroke(); g.beginPath(); g.arc(0, 0, 36, -Math.PI / 2, Math.PI / 2); g.arc(0, 18, 18, Math.PI / 2, -Math.PI / 2, true); g.arc(0, -18, 18, Math.PI / 2, -Math.PI / 2); g.fill();
+      for (i = 0; i < 4; i++) { g.save(); g.rotate(i * Math.PI / 2 + Math.PI / 4); g.fillRect(-3, -92, 6, 18); g.restore(); }
+    } else if (kind === 'lunar') {                        // 초승달에 안긴 여섯 잎 꽃
+      g.arc(0, 0, 86, 0.12 * Math.PI, 1.62 * Math.PI); g.arc(20, -14, 70, 1.62 * Math.PI, 0.12 * Math.PI, true); g.closePath(); g.fill();
+      g.save(); g.translate(18, -8); g.lineWidth = 4;
+      for (i = 0; i < 6; i++) { g.save(); g.rotate(i / 6 * TAU); g.beginPath(); g.moveTo(0, -8); g.quadraticCurveTo(18, -26, 0, -50); g.quadraticCurveTo(-18, -26, 0, -8); g.stroke(); g.restore(); }
+      g.beginPath(); g.arc(0, 0, 6, 0, TAU); g.fill(); g.restore();
     } else {                                              // 'sing' — 지평선을 둘러싼 고리와 빨려 드는 세 줄기
       g.lineWidth = 5; [34, 58, 80].forEach(function (r) { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); });
       for (i = 0; i < 3; i++) { g.save(); g.rotate(i / 3 * TAU); g.beginPath(); g.moveTo(90, 0); g.quadraticCurveTo(60, -60, 0, -34); g.stroke(); g.restore(); }
@@ -827,8 +860,664 @@
     });
   };
 
+  // 08 SOLAR FORGE — 갈라진 틈으로 용암이 흐르는 검은 쇠 손, 손끝 위의 작은 태양과 그것을 두드리는 쇠망치
+  //   등 뒤의 태양살 고리는 시계처럼 한 칸씩 돌고, 망치가 내려칠 때마다 불티가 튀며 온몸의 균열이 함께 달아오른다.
+  var GLSL_CRACK = 'vec3 h3(vec3 p){ p = vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6))); return fract(sin(p) * 43758.5453); }' +
+    'float crack(vec3 x){ vec3 n = floor(x), f = fract(x); float a = 8.0, b = 8.0;' +                  // 보로노이 칸의 경계 = 갈라진 틈
+    ' for (int k = -1; k <= 1; k++) for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec3 g = vec3(float(i), float(j), float(k)), r = g + h3(n + g) - f; float d = dot(r, r); if (d < a) { b = a; a = d; } else if (d < b) b = d; }' +
+    ' return sqrt(b) - sqrt(a); }';
+  BUILD.solar = function (k) {
+    var uT = { value: 0 }, uH = { value: 0 }, i, m;       // uH: 망치가 친 직후의 열기 0~1
+    function lava(color, rough, scale, width) {           // 쇠 재질에 달아오른 균열을 더한다 (블록 좌표 기준이라 함께 움직인다)
+      var mat = new THREE.MeshStandardMaterial({ color: color, metalness: 0.8, roughness: rough, envMapIntensity: 0.55 });
+      mat.onBeforeCompile = function (s) {
+        s.uniforms.uT = uT; s.uniforms.uH = uH;
+        s.vertexShader = 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = position;');
+        s.fragmentShader = 'uniform float uT, uH; varying vec3 vL;\n' + GLSL_NOISE + GLSL_CRACK + '\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n vec3 vq = vL + 0.035 * vec3(vn(vL.xy * 14.0), vn(vL.yz * 14.0 + 5.0), vn(vL.zx * 14.0 + 9.0)); float ck = crack(vq * ' + scale.toFixed(1) + ' + 3.7), zone = smoothstep(0.42, 0.66, vn(vL.xy * 3.1 + vL.z * 2.3 + 1.7) + 0.16 * uH + 0.12 * smoothstep(0.1, -0.3, vL.y)), flow = 0.55 + 0.45 * vn(vec2(vL.x * 5.0 + vL.z * 4.0, vL.y * 5.0 - uT * 0.55));' +
+          ' float low = smoothstep(0.55, -0.45, vL.y), w = ' + width.toFixed(3) + ' * (0.35 + 0.75 * zone) * (0.7 + 0.6 * flow + 0.4 * uH);' +
+          ' float hot = smoothstep(w, w * 0.15, ck) * flow * (0.10 + 0.90 * zone) * (0.7 + 0.3 * low + 0.45 * uH), halo = smoothstep(w * 5.0, 0.0, ck) * 0.10 * zone;' +
+          ' totalEmissiveRadiance += heat(clamp(hot * 0.62, 0.0, 0.8)) * hot * 2.3 + vec3(1.0, 0.22, 0.02) * halo * (0.6 + uH);');
+      };
+      mat.customProgramCacheKey = function () { return 'lava' + scale + width; };
+      return mat;
+    }
+    var iron = lava(0x0d0c0d, 0.55, 5.2, 0.085), plate = metal(0x2a2320, 0.42), gold = metal(0xc77a2c, 0.3, 0x6a2400, 0.35);
+    var h = blockHand(k, { body: iron, trim: plate, seam: 0xff7a1c, emblem: emblemTex('solar'), emblemColor: 0xffb45a, grip: 0.55,
+      tip: function (p, w, len) { var g = new THREE.Mesh(shardGeo(w * 0.5, len * 0.85, 4), gold); g.position.y = len * 0.6; g.rotation.y = Math.PI / 4; p.add(g); } });
+    k.body.position.y = -0.32;
+    function put(geo, mat, x, y, z) { var o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); return o; }
+    // --- 팔뚝: 황동 띠와 두 개의 굴뚝
+    k.part(put(block(0.56, 0.05, 0.52, 0.012), gold, 0, -0.27, 0)); k.part(put(block(0.72, 0.05, 0.66, 0.012), gold, 0, -0.93, 0));
+    var mouths = [], pipe = new THREE.CylinderGeometry(0.062, 0.078, 0.46, 8), lip = new THREE.TorusGeometry(0.066, 0.017, 6, 16), mouth = new THREE.CircleGeometry(0.056, 16);
+    [-1, 1].forEach(function (s) {
+      var g = new THREE.Group(); g.position.set(s * 0.36, -0.36, -0.2); g.rotation.set(-0.3, 0, -s * 0.42);
+      g.add(new THREE.Mesh(pipe, plate)); m = put(lip, gold, 0, 0.23, 0); m.rotation.x = Math.PI / 2; g.add(m);
+      m = put(mouth, basic(0xffc060), 0, 0.235, 0); m.rotation.x = -Math.PI / 2; g.add(m); mouths.push(m.material); k.part(g);
+    });
+    // --- 등 뒤의 태양살 고리
+    var wheel = new THREE.Group(); wheel.position.set(0, 0.05, -0.4); k.part(wheel);
+    wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.036, 4, 48), plate)); m = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.013, 6, 72), h.seam); m.position.z = -0.03; wheel.add(m);
+    var longR = fin([[-0.07, 0], [0.07, 0], [0.045, 0.22], [0, 0.42], [-0.045, 0.22]], 0.05, 0.01), shortR = fin([[-0.045, 0], [0.045, 0], [0, 0.2]], 0.045, 0.008);
+    longR.computeBoundingBox(); longR.translate(0, -longR.boundingBox.min.y, 0); shortR.computeBoundingBox(); shortR.translate(0, -shortR.boundingBox.min.y, 0);
+    for (i = 0; i < 16; i++) {
+      var a = i / 16 * TAU, ray = new THREE.Mesh(i % 2 ? shortR : longR, i % 2 ? gold : iron); ray.position.set(Math.sin(a) * 0.585, Math.cos(a) * 0.585, 0); ray.rotation.z = -a; wheel.add(ray);
+    }
+    // --- 작은 태양 (fx: 손과 함께 자전하지 않는다)
+    var SY = 0.6, SR = 0.2, sun = new THREE.Mesh(new THREE.SphereGeometry(SR, 40, 28), shader(
+      'varying vec3 vN, vV, vL; void main(){ vL = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      'uniform float uT, uH; varying vec3 vN, vV, vL;' + GLSL_NOISE +
+      'void main(){ vec3 p = normalize(vL); vec2 q = vec2(atan(p.z, p.x) * 2.5, p.y * 4.0); float n = fb(q * 1.6 + vec2(uT * 0.16, fb(q * 2.2 - uT * 0.2) * 1.7));' +
+      ' n = mix(fb(p.xy * 5.0 + uT * 0.12 + fb(p.yz * 6.0 - uT * 0.15) * 1.5), n, 0.35); float rim = pow(1.0 - max(0.0, dot(normalize(vN), normalize(vV))), 2.2);' +
+      ' float hh = clamp(0.38 + (n - 0.35) * 1.5 + uH * 0.16, 0.0, 1.0); gl_FragColor = vec4(heat(hh) * (0.85 + 0.75 * hh + uH * 0.4) + vec3(1.0, 0.45, 0.1) * rim * 1.1, 1.0); }', { uT: uT, uH: uH }, false));
+    sun.material.transparent = false; sun.material.depthWrite = true; sun.position.y = SY; k.fx.add(sun);
+    var corona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shader(VS_FLAT,
+      'uniform float uT, uH; varying vec2 vP;' + GLSL_NOISE +
+      'void main(){ float r = length(vP), a = atan(vP.y, vP.x), s = 0.31; float fl = fb(vec2(cos(a) * 3.0 + 7.0, sin(a) * 3.0 + r * 3.5 - uT * 0.7)), tongue = fb(vec2(cos(a) * 7.0 - 3.0, sin(a) * 7.0 + 9.0 - uT * 0.9 - r * 4.0));' +
+      ' float x = max(0.0, r - s), g = exp(-x * (9.5 - 5.0 * fl)) * (0.45 + 0.9 * tongue) ; g *= 1.0 - smoothstep(0.62, 1.0, r);' +
+      ' vec3 c = mix(vec3(1.0, 0.24, 0.03), vec3(1.0, 0.72, 0.28), clamp(g * 1.3, 0.0, 1.0)) * g * (1.15 + uH * 1.1); float al = clamp(c.r, 0.001, 1.0); gl_FragColor = vec4(c / al, al); }', { uT: uT, uH: uH }, true));
+    corona.scale.setScalar(0.66); corona.position.y = SY; k.fx.add(corona); k.boards.push(corona);
+    // --- 망치
+    var hammer = new THREE.Group(), head = new THREE.Group(); hammer.position.y = SY; k.fx.add(hammer); hammer.add(head);
+    head.add(put(block(0.27, 0.2, 0.27, 0.022), iron, 0, 0.1, 0)); head.add(put(block(0.31, 0.045, 0.31, 0.01), gold, 0, 0.035, 0)); head.add(put(block(0.31, 0.04, 0.31, 0.01), gold, 0, 0.19, 0));
+    head.add(put(block(0.19, 0.012, 0.19, 0.003), h.seam, 0, 0.005, 0)); m = put(new THREE.CylinderGeometry(0.03, 0.036, 0.42, 8), plate, 0.32, 0.11, 0); m.rotation.z = Math.PI / 2; head.add(m);
+    m = put(new THREE.CylinderGeometry(0.046, 0.046, 0.07, 8), gold, 0.53, 0.11, 0); m.rotation.z = Math.PI / 2; head.add(m);
+    // --- 바닥에 고인 용암
+    var pool = new THREE.Mesh(new THREE.CircleGeometry(0.78, 48), shader(VS_FLAT, 'uniform float uT, uH; varying vec2 vP;' + GLSL_NOISE + GLSL_CRACK +
+      'void main(){ float r = length(vP) / 0.78, e = 1.0 - smoothstep(0.35, 1.0, r + 0.25 * (vn(vP * 9.0) - 0.5)), c = smoothstep(0.24, 0.02, crack(vec3(vP * 8.0, 2.0 + uT * 0.04)));' +
+      ' vec3 q = heat(clamp(c * 0.46, 0.0, 1.0)) * c * e * (1.0 + uH * 0.8); float al = clamp(q.r, 0.001, 1.0); gl_FragColor = vec4(q / al, al); }', { uT: uT, uH: uH }, true, THREE.DoubleSide));
+    pool.rotation.x = -Math.PI / 2; pool.position.y = -1.27; k.fx.add(pool);
+    // --- 불티 (내려칠 때 사방으로 튀었다가 떨어진다) · 피어오르는 잉걸불
+    var n = h.lite ? 36 : 80, pos = new Float32Array(n * 3), dir = new Float32Array(n * 4), rnd = rng(81);
+    for (i = 0; i < n; i++) { var th = rnd() * TAU; dir[i * 4] = Math.cos(th); dir[i * 4 + 1] = 0.1 + rnd() * 1.1; dir[i * 4 + 2] = Math.sin(th); dir[i * 4 + 3] = 0.5 + rnd() * 1.0; }
+    var sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    var sparks = new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.05, map: tex('soft'), color: 0xffc468, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    sparks.frustumCulled = false; sparks.position.y = SY + SR; k.fx.add(sparks);
+    k.dust(h.lite ? 24 : 46, 0xff7a24, { size: 0.05, twinkle: true, mode: 'rise', r: 0.85, h: 2.3, y: -1.2, speed: 0.13, seed: 82 });
+    k.orbit(7, block(0.06, 0.09, 0.05, 0.008), iron, { r0: 0.95, r1: 1.25, y0: -0.8, y1: 0.5, speed: 0.32, irregular: true, seed: 83 });
+    k.spin = 0.16; k.bob = 0.06; k.bobSpeed = 0.8;
+    var PERIOD = 3.6, HIT = 2.9, step = 0;
+    k.tick(function (t) {
+      var ph = t % PERIOD, d = (ph - HIT + PERIOD) % PERIOD, lift, j, f;       // d: 마지막 타격 뒤 흐른 시간
+      if (ph < HIT - 0.16) lift = 0.14 + 0.13 * Math.pow(Math.sin(Math.min(1, ph / (HIT - 0.16)) * Math.PI * 0.5), 2); else if (ph < HIT) { f = (ph - HIT + 0.16) / 0.16; lift = 0.27 * (1 - f * f); } else { f = (ph - HIT) / (PERIOD - HIT); lift = 0.14 * f * (2 - f); }
+      head.position.y = SR + 0.005 + lift; head.rotation.z = lift * 0.5; hammer.rotation.y = t * 0.16 + 0.6;
+      var heatUp = Math.exp(-d * 2.2); uT.value = t; uH.value = heatUp; k.burst = k.state === 'idle' ? heatUp * 0.22 : 0;
+      sun.scale.set(1 + heatUp * 0.1 * Math.cos(d * 16), 1 - heatUp * 0.14 * Math.cos(d * 16), 1 + heatUp * 0.1 * Math.cos(d * 16)); corona.scale.setScalar(0.66 + 0.16 * heatUp + 0.02 * Math.sin(t * 2.3));
+      step = Math.floor(t / PERIOD + 1 - HIT / PERIOD); f = clamp01(d / 0.45); wheel.rotation.z = -(step - 1 + 1 - Math.pow(1 - f, 3)) * TAU / 16;     // 칠 때마다 한 칸
+      sparks.visible = d < 1.3;
+      if (sparks.visible) {
+        for (j = 0; j < n; j++) { var v = dir[j * 4 + 3], q = 0.1 + d * v * 0.95; pos[j * 3] = dir[j * 4] * q; pos[j * 3 + 1] = dir[j * 4 + 1] * d * v - 1.5 * d * d; pos[j * 3 + 2] = dir[j * 4 + 2] * q; }
+        sg.attributes.position.needsUpdate = true; sparks.material.opacity = Math.pow(1 - d / 1.3, 0.7);
+      }
+      h.seam.color.setRGB(1, 0.42 + 0.34 * heatUp, 0.1 + 0.3 * heatUp); h.emblemMat.opacity = 0.6 + 0.4 * heatUp; h.emblem.rotation.z = -wheel.rotation.z;
+      for (j = 0; j < 2; j++) mouths[j].color.setRGB(1, 0.5 + 0.22 * Math.sin(t * 7 + j * 2) * Math.sin(t * 3.1) + 0.25 * heatUp, 0.14 + 0.3 * heatUp);
+    });
+  };
+
+  // 09 ABYSS LEVIATHAN — 푸른빛이 도는 비늘 손과, 그 손을 휘감고 올라와 이쪽을 바라보는 심해의 괴수
+  //   괴수는 카메라를 따라 느리게 미끄러져 돈다. 주기마다 발광점이 꼬리에서 머리로 흐르고, 머리에 닿으면 입을 벌려 음파를 내뿜는다.
+  BUILD.abyss = function (k) {
+    var TEAL = 0x2fe6cf, uT = { value: 0 }, uP = { value: 0 }, i, j, m;       // uP: 음파를 내뿜는 세기 0~1
+    function put(geo, mat, x, y, z) { var o = new THREE.Mesh(geo, mat); o.position.set(x || 0, y || 0, z || 0); return o; }
+    // 겹겹이 덮인 비늘 (블록 면마다 가장 넓은 쪽으로 펼친다). 몇 장은 스스로 빛나고, 빛의 물결이 아래에서 위로 지나간다
+    function scaly(color, dens, wrap) {                   // dens: 비늘의 촘촘함 · wrap: 몸통 마디처럼 둘러 감는 면
+      var scale = new THREE.MeshStandardMaterial({ color: color, metalness: 0.72, roughness: 0.36, envMapIntensity: 0.9 });
+      scale.onBeforeCompile = function (s) {
+        s.uniforms.uT = uT; s.uniforms.uP = uP;
+        s.vertexShader = 'varying vec3 vL, vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n ' + (wrap ? 'vL = vec3(uv.x * 0.6666667, uv.y / 11.0, 0.0); vO = vec3(0.0, 0.0, 1.0);' : 'vL = position * ' + dens.toFixed(1) + '; vO = normal;'));
+        s.fragmentShader = 'uniform float uT, uP; varying vec3 vL, vO; float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' +
+          'vec4 scl(vec2 q){ float r = floor(q.y * 2.0); for (int i = 2; i >= 0; i--) { float w = r + float(i), o = 0.5 * mod(w, 2.0); vec2 c = vec2(floor(q.x - o) + 0.5 + o, w * 0.5); float d = length(q - c) / 0.57; if (d < 1.0) return vec4(d, c, 1.0); } return vec4(1.0, q, 1.0); }\n' +
+          s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n vec3 an = abs(vO); vec2 sq = an.z > max(an.x, an.y) ? vL.xy : (an.x > an.y ? vL.zy : vL.xz); vec4 sc = scl(sq * vec2(12.0, 11.0));' +
+            ' float lip = smoothstep(0.78, 0.97, sc.x); diffuseColor.rgb *= mix(0.28, 1.5, sc.x * sc.x) * (0.75 + 0.5 * hs(sc.yz)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.36, 0.40), lip * 0.55);')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float id = hs(sc.yz + 4.0), run = pow(0.5 + 0.5 * sin(sc.z * 0.55 - uT * 1.5), 8.0);' +
+            ' totalEmissiveRadiance += vec3(0.03, 0.62, 0.55) * (lip * (0.05 + 0.75 * run + 0.5 * uP) + step(0.9, id) * (1.0 - sc.x) * (0.5 + 0.5 * sin(uT * 1.8 + id * 90.0)) * 2.4);');
+      };
+      scale.customProgramCacheKey = function () { return 'scale' + dens + !!wrap; };
+      return scale;
+    }
+    var scale = scaly(0x15315c, 1), skin = scaly(0x1c4a74, 1, true), hide = scaly(0x1c4a74, 2.4);
+    var steel = metal(0x1b3a4e, 0.3), bone = new THREE.MeshStandardMaterial({ color: 0xc9e8dc, metalness: 0.1, roughness: 0.35, emissive: 0x1d6a60, emissiveIntensity: 0.35, flatShading: true });
+    var web = shader('varying vec2 vU; uniform float uT; void main(){ vU = uv; vec3 p = position; p.z += sin(uT * 1.7 + uv.x * 7.0 - uv.y * 3.0) * 0.035 * uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+      'varying vec2 vU; uniform float uT, uP; void main(){ float rib = smoothstep(0.86, 1.0, abs(fract(vU.x) * 2.0 - 1.0)), v = pow(0.5 + 0.5 * sin(vU.y * 16.0 - uT * 2.2), 6.0) * 0.35;' +      // 지느러미막: uv.x 는 뼈 번호, uv.y 는 뿌리(0)에서 끝(1)
+      ' vec3 c = mix(vec3(0.03, 0.12, 0.30), vec3(0.10, 0.85, 0.78), vU.y * 0.75 + v) * (0.8 + uP * 0.7) + rib * vec3(0.25, 0.9, 0.8) * 0.6; gl_FragColor = vec4(c, 0.42 + 0.25 * vU.y + 0.35 * rib); }',
+      { uT: uT, uP: uP }, false, THREE.DoubleSide);
+    function fan(a0, a1, lens, r0) {                      // 뼈 사이에 막을 친 부채꼴 지느러미 (xy 평면, 막 끝은 뼈보다 조금 들어간다)
+      var n = lens.length, seg = 6, pos = [], uv = [], idx = [], a, u, len, f, q;
+      for (i = 0; i <= (n - 1) * seg; i++) {
+        q = Math.min(n - 2, Math.floor(i / seg)); f = i / seg - q; u = q + f; a = a0 + (a1 - a0) * u / (n - 1);
+        len = (lens[q] * (1 - f) + lens[q + 1] * f) * (1 - 0.6 * f * (1 - f));
+        for (j = 0; j < 4; j++) { var rr = r0 + (len - r0) * j / 3; pos.push(Math.cos(a) * rr, Math.sin(a) * rr, 0); uv.push(u + 1e-4, j / 3); }
+        if (i) for (j = 0; j < 3; j++) { var b = i * 4 + j; idx.push(b - 4, b, b + 1, b - 4, b + 1, b - 3); }
+      }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+      var grp = new THREE.Group(); grp.add(new THREE.Mesh(g, web));
+      for (i = 0; i < n; i++) { a = a0 + (a1 - a0) * i / (n - 1); m = new THREE.Mesh(shardGeo(0.016, lens[i] * 1.06, 4), steel); m.rotation.z = a - Math.PI / 2; grp.add(m); }
+      return grp;
+    }
+    var h = blockHand(k, { body: scale, trim: steel, seam: TEAL, emblem: emblemTex('abyss'), emblemColor: 0x8ffff0, grip: 0.45,
+      tip: function (p, w, len) { var g = shardGeo(w * 0.42, len * 1.05, 4); g.scale(0.8, 1, 1.15); var c = put(g, bone, 0, len * 0.58, 0); c.rotation.set(0.3, Math.PI / 4, 0); p.add(c); } });
+    k.body.position.y = -0.32;
+    // --- 팔뚝의 지느러미 셋
+    var fins = [];
+    [[0.24, -0.62, -0.06, 0], [-0.24, -0.62, -0.06, Math.PI], [0, -0.66, -0.24, Math.PI / 2]].forEach(function (f, n) {
+      var g = fan(-0.25, 1.25, n === 2 ? [0.42, 0.62, 0.74, 0.66, 0.46] : [0.36, 0.52, 0.6, 0.5], 0.05); g.position.set(f[0], f[1], f[2]); g.rotation.y = f[3]; k.part(g); fins.push({ g: g, y: f[3], ph: n * 2 });
+    });
+    // --- 괴수의 몸: 겹친 고리 마디 + 등지느러미 + 옆줄의 발광점 (모두 한 번에 그린다)
+    var beast = new THREE.Group(); k.fx.add(beast);
+    var N = h.lite ? 52 : 84, TURN = 1.5, ctl = [], crv, base = new Float32Array(N * 3), D = new Float32Array(N * 3), R = new Float32Array(N), P = new Float32Array(N * 3);
+    for (i = 0; i <= 18; i++) { var u = i / 18, an = -Math.PI / 2 - (1 - u) * TURN * TAU, rad = 0.74 - 0.12 * u; ctl.push(new THREE.Vector3(Math.cos(an) * rad, -1.12 + 1.3 * Math.pow(u, 1.15), Math.sin(an) * rad)); }
+    ctl.push(new THREE.Vector3(0.24, 0.42, -0.56), new THREE.Vector3(0.22, 0.7, -0.44), new THREE.Vector3(0.06, 0.87, -0.24), new THREE.Vector3(0, 0.86, 0.0));
+    crv = new THREE.CatmullRomCurve3(ctl); var spaced = crv.getSpacedPoints(N - 1);
+    for (i = 0; i < N; i++) {
+      var s = i / (N - 1), p = spaced[i], neck = clamp01((s - 0.78) / 0.2), rl = Math.sqrt(p.x * p.x + p.z * p.z) || 1;
+      base[i * 3] = p.x; base[i * 3 + 1] = p.y; base[i * 3 + 2] = p.z;
+      D[i * 3] = p.x / rl * (1 - neck); D[i * 3 + 1] = 0.75; D[i * 3 + 2] = p.z / rl * (1 - neck) - neck * 0.6;      // 등이 향하는 쪽
+      R[i] = 0.012 + 0.076 * Math.pow(Math.sin(Math.PI * Math.min(0.5, s * 0.72)), 0.8) - 0.018 * neck;
+    }
+    var gap = crv.getLength() / (N - 1), rings = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.88, 1.08, 1, 12, 1, true), skin, N);
+    var finG = new THREE.BufferGeometry(); finG.setAttribute('position', new THREE.Float32BufferAttribute([0, -0.6, 0.8, 0, 0.7, 0.8, 0, -1.3, 2.3], 3)); finG.setAttribute('uv', new THREE.Float32BufferAttribute([0.3, 0, 0.7, 0, 0.98, 1], 2)); finG.setAttribute('normal', new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0, 1, 0, 0], 3));
+    var crest = new THREE.InstancedMesh(finG, new THREE.MeshBasicMaterial({ color: 0x1fa79c, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }), N);
+    var spots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ toneMapped: false }), N * 2);
+    [rings, crest, spots].forEach(function (o) { o.frustumCulled = false; beast.add(o); });
+    // --- 머리 (+z 를 바라본다)
+    var head = new THREE.Group(), jaw = new THREE.Group(); head.scale.setScalar(1.3); beast.add(head);
+    function side(pts, w, nose) {                         // 옆모습 판을 좌우로 부풀리고 주둥이 쪽으로 좁힌다
+      var g = fin(pts, w, 0.012); g.rotateY(-Math.PI / 2); var a = g.attributes.position;
+      for (var q = 0; q < a.count; q++) { var z = a.getZ(q), y = a.getY(q); a.setX(q, a.getX(q) * (1 - (1 - nose) * clamp01((z + 0.05) / 0.38)) * (1 - 0.35 * clamp01((y - 0.03) / 0.12))); }
+      g.computeVertexNormals(); return g;
+    }
+    head.add(put(side([[-0.2, -0.05], [0.02, -0.035], [0.3, -0.045], [0.345, 0.0], [0.31, 0.045], [0.16, 0.075], [0.07, 0.13], [-0.1, 0.14], [-0.22, 0.07]], 0.23, 0.42), hide));
+    [-1, 1].forEach(function (s) { m = put(side([[-0.06, 0.05], [0.13, 0.06], [0.17, 0.085], [0.05, 0.145], [-0.12, 0.17]], 0.05, 0.8), steel, s * 0.085, 0, 0); m.rotation.z = -s * 0.25; head.add(m); });     // 눈두덩
+    jaw.position.set(0, -0.045, -0.08); head.add(jaw);
+    jaw.add(put(side([[-0.06, -0.06], [0.18, -0.065], [0.37, -0.03], [0.385, 0.0], [0.05, 0.005], [-0.06, 0.02]], 0.2, 0.42), hide));
+    var tooth = new THREE.ConeGeometry(0.0095, 0.05, 4);
+    for (i = 0; i < 6; i++) [-1, 1].forEach(function (s) {
+      var z = 0.07 + i * 0.043, x = s * (0.098 - i * 0.0105), big = i === 4 ? 1.7 : 1;
+      m = put(tooth, bone, x, -0.05 - 0.014 * big, z); m.rotation.x = Math.PI; m.scale.set(big, big, big); head.add(m);
+      m = put(tooth, bone, x * 0.86, 0.02, z + 0.09); m.scale.setScalar(i === 5 ? 1.5 : 0.85); jaw.add(m);
+    });
+    var throat = put(new THREE.SphereGeometry(0.036, 12, 8), basic(TEAL), 0, -0.05, -0.02); throat.scale.set(1.2, 0.5, 1.8); head.add(throat);
+    var eyeM = shader('varying vec3 vL; void main(){ vL = position / 0.032; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',      // 세로로 찢어진 동공
+      'varying vec3 vL; uniform float uT, uP; void main(){ float slit = smoothstep(0.10, 0.22, abs(vL.z) + 0.18 * vL.y * vL.y); float r = length(vL.zy); vec3 c = mix(vec3(0.85, 1.0, 0.75), vec3(0.05, 0.75, 0.65), smoothstep(0.1, 0.9, r)); gl_FragColor = vec4(c * slit * (1.15 + 0.6 * uP), 1.0); }', { uT: uT, uP: uP }, false);
+    eyeM.transparent = false; eyeM.depthWrite = true;
+    var halo = [];
+    function spark(parent, size, op) { var s = k.glow(TEAL, size, 0, op); parent.add(s); return s; }
+    [-1, 1].forEach(function (s) {
+      m = put(new THREE.SphereGeometry(0.032, 14, 10), eyeM, s * 0.092, 0.062, 0.105); m.rotation.y = -s * 0.45; head.add(m);
+      var g = spark(head, 0.17, 0.5); g.position.set(s * 0.115, 0.062, 0.12); halo.push(g);
+      for (i = 0; i < 3; i++) { m = put(shardGeo(0.022 - i * 0.003, 0.3 - i * 0.07, 4), i ? steel : bone, s * (0.06 + i * 0.03), 0.11 - i * 0.055, -0.12); m.rotation.set(-1.15 - i * 0.12, 0, -s * (0.25 + i * 0.3)); head.add(m); }     // 뒤로 누운 뿔
+      var ear = fan(-0.5, 0.75, [0.2, 0.29, 0.27, 0.17], 0.03); ear.position.set(s * 0.09, 0.0, -0.12); ear.rotation.y = s > 0 ? 0.75 : Math.PI - 0.75; head.add(ear); fins.push({ g: ear, y: ear.rotation.y, ph: 1 });
+    });
+    var stalk = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.13, 0.02), new THREE.Vector3(0, 0.36, 0.1), new THREE.Vector3(0, 0.25, 0.36)), lure = new THREE.Group();      // 이마에서 늘어뜨린 초롱
+    lure.add(new THREE.Mesh(new THREE.TubeGeometry(stalk, 14, 0.007, 5), steel)); m = put(new THREE.SphereGeometry(0.026, 12, 8), basic(0xc8fff4), 0, 0.245, 0.365); lure.add(m);
+    var lamp = spark(lure, 0.36, 0.75); lamp.position.copy(m.position); head.add(lure);
+    // --- 음파 고리 · 바닥의 물그림자 · 거품 · 해파리
+    var sonar = [];
+    for (i = 0; i < 3; i++) { m = new THREE.Mesh(new THREE.RingGeometry(0.965, 1, 72), new THREE.MeshBasicMaterial({ color: 0x5ffbe6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.position.y = 0.84; k.fx.add(m); k.boards.push(m); sonar.push(m); }
+    var pool = put(new THREE.CircleGeometry(1, 48), shader(VS_FLAT, 'uniform float uT, uP; varying vec2 vP;' + GLSL_NOISE +
+      'float ca(vec2 p){ p += 0.35 * vec2(vn(p * 1.3 + uT * 0.25), vn(p * 1.3 - uT * 0.22 + 7.0)); float a = abs(vn(p * 2.0 + uT * 0.18) - 0.5), b = abs(vn(p * 2.3 - uT * 0.15 + 5.0) - 0.5); return pow(1.0 - min(1.0, min(a, b) * 5.0), 3.0); }' +
+      'void main(){ float r = length(vP), e = 1.0 - smoothstep(0.35, 1.0, r), w = exp(-pow((r - fract(uT * 0.22)) / 0.03, 2.0)) * 0.5; float g = (ca(vP * 3.2) * 0.75 + w + 0.10) * e * (1.0 + uP); float al = clamp(g, 0.0, 1.0); gl_FragColor = vec4(mix(vec3(0.02, 0.25, 0.65), vec3(0.35, 1.0, 0.9), al), al * 0.85); }',
+      { uT: uT, uP: uP }, true, THREE.DoubleSide), 0, -1.27, 0); pool.rotation.x = -Math.PI / 2; k.fx.add(pool);
+    if (!TEX.bubble) {
+      var cv = document.createElement('canvas'); cv.width = cv.height = 64; var g2 = cv.getContext('2d'), gr = g2.createRadialGradient(32, 32, 14, 32, 32, 30);
+      gr.addColorStop(0, 'rgba(255,255,255,0.05)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.9, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g2.fillStyle = gr; g2.fillRect(0, 0, 64, 64); g2.fillStyle = '#fff'; g2.beginPath(); g2.arc(22, 21, 4.5, 0, TAU); g2.fill(); TEX.bubble = new THREE.CanvasTexture(cv);
+    }
+    k.dust(h.lite ? 14 : 26, 0x9ff5ea, { size: 0.075, mode: 'rise', r: 0.95, h: 2.4, y: -1.25, speed: 0.11, opacity: 0.75, seed: 91 }).map = TEX.bubble;
+    k.dust(h.lite ? 20 : 44, TEAL, { size: 0.03, twinkle: true, mode: 'float', r: 1.35, h: 2.3, y: -1.2, seed: 92 });     // 바다눈
+    var jellies = [], bell = lathe([[0.075, -0.012], [0.082, 0.01], [0.066, 0.052], [0.034, 0.08], [0, 0.088]], 14), jm = fresnel(0x0d6f8f, 0x9ffff0, 1.4, 0.95, 0.004, true); jm.side = THREE.DoubleSide;
+    var legM = new THREE.LineBasicMaterial({ color: 0x46d9cf, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    for (i = 0; i < (h.lite ? 2 : 4); i++) {
+      var jg = new THREE.Group(), lp = new Float32Array(5 * 6 * 2 * 3), lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
+      var legs = new THREE.LineSegments(lg, legM), dome = new THREE.Mesh(bell, jm); legs.frustumCulled = false; jg.add(dome); jg.add(legs); jg.scale.setScalar(0.9 + (i % 3) * 0.3); k.fx.add(jg); jellies.push({ g: jg, d: dome, p: lp, geo: lg, a: i * 1.75 + 0.5, ph: i * 2.3 });
+    }
+    k.spin = 0.14; k.bob = 0.05; k.bobSpeed = 0.6;
+    var PERIOD = 7, ROAR = 4.6, yaw = null, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), col = new THREE.Color(), M = new THREE.Matrix4(), V = new THREE.Vector3(), Q0 = new THREE.Quaternion(), S0 = new THREE.Vector3();
+    k.tick(function (t, dt, cam) {
+      var j, q, ph = t % PERIOD, d = (ph - ROAR + PERIOD) % PERIOD, a, b, w, x, y, z;
+      var open = d < 1.7 ? Math.sin(Math.PI * Math.min(1, d < 0.35 ? d / 0.7 : 0.5 + (d - 0.35) / 2.7)) : 0, run = (ph - (ROAR - 2.4)) / 2.4;      // run: 발광이 꼬리(0)에서 머리(1)로 흐른다
+      uT.value = t; uP.value = open; jm.uniforms.uT.value = t; k.burst = k.state === 'idle' ? open * 0.3 : 0;
+      if (cam) {                                          // 머리가 언제나 보는 사람 쪽으로 천천히 돌아온다
+        k.group.getWorldPosition(_v1); a = Math.atan2(cam.position.x - _v1.x, cam.position.z - _v1.z);
+        if (yaw === null) yaw = a; b = a - yaw; b -= Math.round(b / TAU) * TAU; yaw += b * (1 - Math.exp(-dt * 1.1)); beast.rotation.y = yaw + 0.42 + 0.16 * Math.sin(t * 0.31);
+      }
+      for (j = 0; j < N; j++) {
+        q = j * 3; w = 0.032 * Math.min(1, (N - 1 - j) / 14 + 0.15); a = Math.sin(t * 1.5 + j * 0.3) * w; b = Math.cos(t * 1.1 + j * 0.23) * w;
+        P[q] = base[q] * (1 + a * 1.3); P[q + 1] = base[q + 1] + b; P[q + 2] = base[q + 2] * (1 + a * 1.3);
+      }
+      for (j = 0; j < N; j++) {
+        q = j * 3; a = Math.max(0, j - 1) * 3; b = Math.min(N - 1, j + 1) * 3;
+        Y.set(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]).normalize(); Z.set(D[q], D[q + 1], D[q + 2]); X.crossVectors(Y, Z).normalize(); Z.crossVectors(X, Y);
+        x = X.x; y = X.y; z = X.z; w = R[j]; V.set(P[q], P[q + 1], P[q + 2]);
+        M.makeBasis(X, Y, Z).setPosition(V); _m1.copy(M).scale(S0.set(w, gap * 1.45, w)); rings.setMatrixAt(j, _m1);
+        a = j > N - 5 ? 0.001 : w * (0.75 + 0.35 * Math.sin(j * 0.9)); _m1.copy(M).scale(S0.set(a, a, a * (0.85 + 0.15 * Math.sin(t * 2 + j * 0.4)))); crest.setMatrixAt(j, _m1);
+        b = Math.exp(-Math.pow((j / (N - 1) - run) / 0.07, 2)); a = (j % 2 ? 0.13 : 0.2) * w * (1 + b * 0.9);
+        S0.set(a, a, a); _m1.compose(_v2.set(V.x + x * w * 0.97, V.y + y * w * 0.97, V.z + z * w * 0.97), Q0, S0); spots.setMatrixAt(j * 2, _m1);
+        _m1.compose(_v2.set(V.x - x * w * 0.97, V.y - y * w * 0.97, V.z - z * w * 0.97), Q0, S0); spots.setMatrixAt(j * 2 + 1, _m1);
+        w = 0.4 + 0.2 * Math.sin(t * 1.3 + j * 0.5); col.setRGB(0.1 * w + b * 0.85, 0.75 * w + b, 0.7 * w + b * 0.95); spots.setColorAt(j * 2, col); spots.setColorAt(j * 2 + 1, col);
+      }
+      rings.instanceMatrix.needsUpdate = crest.instanceMatrix.needsUpdate = spots.instanceMatrix.needsUpdate = spots.instanceColor.needsUpdate = true;
+      q = (N - 1) * 3; head.position.set(P[q], P[q + 1], P[q + 2] + 0.12); head.rotation.set(0.1 - open * 0.28 + 0.05 * Math.sin(t * 0.9), -0.3 + 0.14 * Math.sin(t * 0.47), 0.06 * Math.sin(t * 0.7));
+      jaw.rotation.x = 0.1 + 0.04 * Math.sin(t * 1.4) + open * 0.62; throat.scale.set(1.2, 0.35 + open * 0.8, 1.8); throat.material.color.setRGB(0.02 + open * 0.25, 0.2 + open * 0.7, 0.22 + open * 0.6);
+      lure.rotation.x = 0.07 * Math.sin(t * 1.2); lamp.material.opacity = 0.55 + 0.2 * Math.sin(t * 2.1) + open * 0.3; halo[0].material.opacity = halo[1].material.opacity = 0.3 + open * 0.45;
+      for (j = 0; j < 3; j++) { a = (d - 0.3 - j * 0.28) / 1.7; sonar[j].visible = a > 0 && a < 1; if (sonar[j].visible) { sonar[j].scale.setScalar(0.12 + 1.5 * Math.sqrt(a)); sonar[j].material.opacity = 0.75 * Math.pow(1 - a, 1.5); } }
+      for (j = 0; j < fins.length; j++) fins[j].g.rotation.y = fins[j].y + 0.1 * Math.sin(t * 1.1 + fins[j].ph);
+      for (j = 0; j < jellies.length; j++) {
+        var J = jellies[j], pu = Math.sin(t * 2.2 + J.ph), e, s, o = 0; a = J.a + t * 0.09; J.g.position.set(Math.cos(a) * 1.12, 0.05 + 0.5 * Math.sin(t * 0.23 + J.ph) + 0.03 * pu, Math.sin(a) * 1.12); J.d.scale.set(1 + 0.13 * pu, 1 - 0.12 * pu, 1 + 0.13 * pu);
+        for (e = 0; e < 5; e++) for (s = 0; s < 6; s++) for (b = 0; b < 2; b++) { w = s + b; x = 0.055 * (1 - w * 0.07) * (1 + 0.13 * pu); J.p[o++] = Math.cos(e / 5 * TAU) * x + Math.sin(t * 1.9 - w * 0.8 + e + J.ph) * 0.0045 * w; J.p[o++] = -0.008 - w * 0.03; J.p[o++] = Math.sin(e / 5 * TAU) * x + Math.cos(t * 1.6 - w * 0.7 + e) * 0.0045 * w; }
+        J.geo.attributes.position.needsUpdate = true;
+      }
+      h.seam.color.setRGB(0.18 + 0.4 * open, 0.75 + 0.15 * Math.sin(t * 1.3) + 0.1 * open, 0.7 + 0.25 * open); h.emblemMat.opacity = 0.6 + 0.2 * Math.sin(t * 1.3) + 0.2 * open;
+    });
+  };
+
+  // 10 CHRONO ARBITER — 녹청이 낀 구리 손을 두른 커다란 시계판과, 손 위에서 흘러내리는 모래시계
+  //   모든 부품은 하나의 값 s(0~12초)로만 움직인다: 1초마다 톱니 한 칸, 숫자 하나. 12초가 차면 시간이 멎었다가 s 가 0 으로 되돌아가며 모두 거꾸로 감긴다.
+  //   되감기 능력이 발동하면 pulse() 로 그 자리에서 되감는다.
+  BUILD.chrono = function (k) {
+    var AMBER = 0xffc05a, MINT = 0x9dffe0, uH = { value: 0 }, uS = { value: 0 }, uT = { value: 0 }, i, j, m;      // uH: 되감는 세기 0~1
+    function put(geo, mat, x, y, z) { var o = new THREE.Mesh(geo, mat); o.position.set(x || 0, y || 0, z || 0); return o; }
+    var copper = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.9, roughness: 0.34, envMapIntensity: 1.1 });
+    copper.onBeforeCompile = function (s) {               // 구리 위에 얼룩처럼 번진 녹청 — 녹이 슨 곳은 거칠고 덜 번쩍인다
+      s.vertexShader = 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = position;');
+      s.fragmentShader = 'varying vec3 vL;\n' + GLSL_NOISE + '\n' + s.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n float pn = 0.6 * fb(vL.xy * 7.0 + vL.z * 5.0) + 0.4 * fb(vL.zy * 19.0 + vL.x * 13.0 + 4.0), pat = smoothstep(0.43, 0.60, pn); diffuseColor.rgb = mix(vec3(0.62, 0.27, 0.13), mix(vec3(0.05, 0.25, 0.19), vec3(0.17, 0.48, 0.36), smoothstep(0.5, 0.75, pn)), pat);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.78, pat);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.25, pat);');
+    };
+    copper.customProgramCacheKey = function () { return 'patina'; };
+    var brass = metal(0xd9a441, 0.26, 0x3a2203, 0.35), dark = metal(0x4a3218, 0.4), mint = basic(MINT);
+    var h = blockHand(k, { body: copper, trim: dark, seam: AMBER, emblem: emblemTex('chrono'), emblemColor: 0xffdf9a, grip: 0.4,
+      tip: function (p, w, len) { var g = shardGeo(w * 0.44, len * 0.8, 4); var c = put(g, brass, 0, len * 0.6, 0); c.rotation.y = Math.PI / 4; p.add(c); } });
+    k.body.position.y = -0.32;
+    k.part(put(block(0.54, 0.045, 0.5, 0.01), brass, 0, -0.27, 0)); k.part(put(block(0.72, 0.045, 0.66, 0.01), brass, 0, -0.93, 0));
+    // 톱니바퀴: 이 n 개 · 반지름 r · 살 sp 개 (0 이면 통판)
+    function gear(n, r, d, sp) {
+      var s = new THREE.Shape(), a, q, w = TAU / n, t = r * 3.1 / n, ro = r + t * 0.5, ri = r - t * 0.55;
+      for (q = 0; q < n; q++) [[-0.27, ri], [-0.14, ro], [0.14, ro], [0.27, ri]].forEach(function (c, e) { a = (q + c[0]) * w; s[q || e ? 'lineTo' : 'moveTo'](Math.cos(a) * c[1], Math.sin(a) * c[1]); });
+      s.closePath();
+      for (q = 0; q < sp; q++) {                          // 살 사이의 빈 창
+        var win = new THREE.Path(), a0 = (q + 0.14) / sp * TAU, a1 = (q + 0.86) / sp * TAU, r0 = r * 0.34, r1 = ri * 0.8;
+        win.absarc(0, 0, r1, a0, a1, false); win.absarc(0, 0, r0, a1 - 0.12, a0 + 0.12, true); win.closePath(); s.holes.push(win);
+      }
+      var g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: 0.0035, bevelThickness: 0.004, bevelSegments: 1, curveSegments: 5 }); g.translate(0, 0, -d / 2); return g;
+    }
+    // --- 팔뚝 앞뒤의 맞물린 톱니 (중심 · 이 개수로 각도를 정해 실제로 맞물려 돈다)
+    var gears = [], MOD = 0.0085;                         // 반지름 = 이 개수 × MOD
+    function train(z, flip, list) {
+      var grp = new THREE.Group(); grp.position.z = z; grp.rotation.y = flip ? Math.PI : 0; k.part(grp);
+      var prev = null;
+      list.forEach(function (d, n) {                      // d: [이 개수, 앞 톱니에서 본 방향, 살 수, 재질]
+        var r = d[0] * MOD, g = put(gear(d[0], r, 0.024, d[2]), d[3], 0, 0, n % 2 ? 0.003 : 0), o = { g: g, n: d[0], k: 1, b: 0 };
+        if (prev) { var D = prev.n * MOD + r; g.position.x = prev.g.position.x + Math.cos(d[1]) * D; g.position.y = prev.g.position.y + Math.sin(d[1]) * D; o.k = -prev.k * prev.n / d[0]; o.b = d[1] + Math.PI + Math.PI / d[0] - (prev.b - d[1]) * prev.n / d[0]; }
+        else g.position.y = -0.47;
+        var hub = put(new THREE.CylinderGeometry(r * 0.2, r * 0.24, 0.05, 12), dark); hub.rotation.x = Math.PI / 2; g.add(hub); m = put(new THREE.CircleGeometry(r * 0.12, 12), h.seam, 0, 0, 0.027); g.add(m);
+        grp.add(g); gears.push(o); prev = o;
+      });
+      return grp;
+    }
+    train(0.292, false, [[24, 0, 5, brass], [12, 2.35, 0, dark], [16, 0.75, 4, copper], [10, -0.5, 0, brass]]);
+    train(-0.36, true, [[30, 0, 6, brass], [14, 0.7, 0, dark], [18, 2.2, 4, copper]]);
+    var anchor = new THREE.Group(); anchor.position.set(0, -0.2, 0.3); k.part(anchor);      // 똑딱일 때마다 좌우로 까딱이는 앵커
+    anchor.add(put(fin([[-0.14, -0.075], [-0.115, -0.08], [-0.07, -0.005], [0.07, -0.005], [0.115, -0.08], [0.14, -0.075], [0.085, 0.04], [0, 0.065], [-0.085, 0.04]], 0.02, 0.004), brass));
+    // --- 손목을 두른 시계판 (손과 함께 자전하지 않는다)
+    var dial = new THREE.Group(), face = new THREE.Group(); dial.position.y = -0.47; dial.rotation.set(0.2, 0, -0.1); k.fx.add(dial); dial.add(face);
+    var RIM = 0.96, flat = function (o) { o.rotation.x = -Math.PI / 2; face.add(o); return o; };
+    var rimS = new THREE.Shape(); for (i = 0; i < 72; i++) [[-0.25, 1.0], [-0.12, 1.035], [0.12, 1.035], [0.25, 1.0]].forEach(function (c, e) { var a = (i + c[0]) / 72 * TAU; rimS[i || e ? 'lineTo' : 'moveTo'](Math.cos(a) * c[1] * RIM, Math.sin(a) * c[1] * RIM); });
+    rimS.closePath(); var hole = new THREE.Path(); hole.absarc(0, 0, RIM * 0.93, 0, TAU, true); rimS.holes.push(hole);
+    var rimG = new THREE.ExtrudeGeometry(rimS, { depth: 0.03, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.005, bevelSegments: 1, curveSegments: 48 });
+    flat(new THREE.Mesh(rimG, brass)); flat(put(new THREE.TorusGeometry(0.62, 0.012, 6, 72), brass)); flat(put(new THREE.TorusGeometry(0.40, 0.02, 6, 48), copper));
+    flat(put(new THREE.RingGeometry(0.42, RIM * 0.93, 96, 1), shader(VS_FLAT,                // 초침이 지나간 자리에 남는 빛의 부채꼴 + 60 눈금
+      'uniform float uS, uH, uT; varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.x, vP.y) / 6.2831853, hd = uS / 12.0, tr = fract(hd - a);' +
+      ' float trail = pow(1.0 - tr, 6.0) * 0.75, tk = smoothstep(0.10, 0.03, abs(fract(a * 60.0 + 0.5) - 0.5)) * smoothstep(0.80, 0.81, r) * 0.55; float edge = smoothstep(0.42, 0.6, r);' +
+      ' float g = clamp(0.05 + trail * edge + tk + uH * 0.35 * (0.5 + 0.5 * sin(r * 60.0 + uT * 24.0)), 0.0, 1.0); gl_FragColor = vec4(mix(vec3(1.0, 0.66, 0.22), vec3(0.5, 1.0, 0.86), uH), g * 0.8); }',
+      { uS: uS, uH: uH, uT: uT }, true, THREE.DoubleSide), 0, 0.012, 0));
+    // 로마 숫자: 획(막대) 35개를 한 번에 그린다. 바깥쪽을 보고 서 있다
+    var ROMAN = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'], bars = [], W = { I: 0.036, V: 0.078, X: 0.078 };
+    ROMAN.forEach(function (str, n) {
+      var w = 0, x; str.split('').forEach(function (c) { w += W[c]; }); x = -w / 2;
+      str.split('').forEach(function (c) { var cx = x + W[c] / 2; x += W[c]; if (c === 'I') bars.push([n, cx, 0]); else if (c === 'V') bars.push([n, cx - 0.018, 0.27], [n, cx + 0.018, -0.27]); else bars.push([n, cx, 0.5], [n, cx, -0.5]); });
+    });
+    var nums = new THREE.InstancedMesh(new THREE.BoxGeometry(0.0165, 0.13, 0.02), new THREE.MeshBasicMaterial({ toneMapped: false }), bars.length), M = new THREE.Matrix4(), col = new THREE.Color(), E = new THREE.Euler(), ONE = new THREE.Vector3(1, 1, 1);
+    function clock(n) { return Math.PI - n / 12 * TAU; }  // 위에서 볼 때 시계 방향 (12시가 -z)
+    function turnNums(yaw) {                              // 숫자는 어디서 봐도 바로 읽히도록 보는 사람 쪽으로 선다
+      for (var n = 0; n < bars.length; n++) {
+        var b = bars[n], a = clock(b[0]); M.makeRotationY(yaw).setPosition(Math.sin(a) * RIM * 0.965, 0.1, Math.cos(a) * RIM * 0.965); _m1.compose(_v1.set(b[1], 0, 0), _q1.setFromEuler(E.set(-0.15, 0, b[2])), ONE); M.multiply(_m1); nums.setMatrixAt(n, M);
+      }
+      nums.instanceMatrix.needsUpdate = true;
+    }
+    bars.forEach(function (b, n) { nums.setColorAt(n, col.set(AMBER)); }); turnNums(0);
+    nums.frustumCulled = false; face.add(nums);
+    function hand(len, w, mat) {                          // 시곗바늘: 팔뚝을 두른 고리에서 바깥으로 뻗는다 (rotation.y = 0 이면 +z)
+      var g = fin([[-w, 0.36], [w, 0.36], [w * 0.55, len * 0.72], [w * 1.7, len * 0.8], [0, len], [-w * 1.7, len * 0.8], [-w * 0.55, len * 0.72]], 0.018, 0.004), o = new THREE.Mesh(g, mat), p = new THREE.Group();
+      g.computeBoundingBox(); g.translate(0, 0.36 - g.boundingBox.min.y, 0); g.rotateX(Math.PI / 2); o.position.y = 0.035; p.add(o); face.add(p); return p;
+    }
+    var sec = hand(0.9, 0.017, basic(0xffe2a0)), minute = hand(0.78, 0.028, brass), hour = hand(0.62, 0.036, copper); minute.position.y = -0.012; hour.position.y = -0.02;
+    // --- 모래시계
+    var HY = 0.8, glass = new THREE.Group(); glass.scale.setScalar(1.2); glass.position.y = HY; k.fx.add(glass);
+    var prof = [[0.0, 0.235], [0.09, 0.232], [0.135, 0.205], [0.15, 0.16], [0.138, 0.11], [0.095, 0.06], [0.04, 0.025], [0.014, 0]], full = prof.map(function (p) { return [p[0], p[1]]; }).concat(prof.slice(0, -1).reverse().map(function (p) { return [p[0], -p[1]]; })).reverse();
+    var shell = new THREE.Mesh(lathe(full, 32), fresnel(0x2a5a50, 0xd8fff2, 1.7, 0.75, 0, false));
+    var uTop = { value: 0.2 }, uBot = { value: -0.235 };
+    var sand = new THREE.Mesh(lathe(full.map(function (p) { return [p[0] * 0.93, p[1] * 0.97]; }), 32), shader(
+      'varying vec3 vL; void main(){ vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      'uniform float uTop, uBot, uH; varying vec3 vL; float hs(vec3 p){ return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }' +
+      'void main(){ float r = length(vL.xz); if (vL.y > 0.0 ? vL.y > uTop + r * 0.22 : vL.y > uBot - r * 0.45 + 0.03) discard;' +      // 위는 가운데가 패이고 아래는 봉긋하게 쌓인다
+      ' float g = 0.8 + 0.35 * hs(vL * 190.0); vec3 c = mix(vec3(0.95, 0.55, 0.14), vec3(0.45, 0.95, 0.80), uH) * g; gl_FragColor = vec4(gl_FrontFacing ? c * 0.85 : c * 1.35, 1.0); }', { uTop: uTop, uBot: uBot, uH: uH }, false, THREE.DoubleSide));
+    sand.material.transparent = false; sand.material.depthWrite = true; glass.add(sand);
+    var stream = new THREE.Mesh(new THREE.CylinderGeometry(0.0065, 0.009, 1, 8, 1, true), shader('varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      'uniform float uF, uH; varying vec2 vU; void main(){ float n = fract(sin(floor((vU.y + uF) * 26.0) * 91.7 + floor(vU.x * 5.0) * 17.3) * 43758.5); gl_FragColor = vec4(mix(vec3(1.0, 0.72, 0.28), vec3(0.6, 1.0, 0.88), uH) * (0.7 + 0.9 * n), 0.95); }', { uF: { value: 0 }, uH: uH }, false)); glass.add(stream); glass.add(shell); shell.renderOrder = 2;
+    var cap = gear(20, 0.2, 0.026, 0), post = new THREE.CylinderGeometry(0.011, 0.011, 0.5, 8), knob = new THREE.SphereGeometry(0.019, 10, 8), caps = [];
+    [-1, 1].forEach(function (s) { m = put(cap, brass, 0, s * 0.262, 0); m.rotation.x = Math.PI / 2; glass.add(m); caps.push(m); m = put(new THREE.CylinderGeometry(0.12, 0.15, 0.024, 24), copper, 0, s * 0.292, 0); if (s < 0) m.rotation.x = Math.PI; glass.add(m); });
+    for (i = 0; i < 4; i++) { var pa = (i + 0.5) / 4 * TAU, px = Math.cos(pa) * 0.172, pz = Math.sin(pa) * 0.172; glass.add(put(post, dark, px, 0, pz)); [-0.12, 0, 0.12].forEach(function (y) { glass.add(put(knob, brass, px, y, pz)); }); }
+    var halo = k.glow(AMBER, 0.95, HY, 0.28);
+    // --- 바닥의 시계판 문양 · 떠다니는 톱니 · 금빛 먼지 · 되감을 때 안으로 모이는 고리
+    if (!TEX.dial) {
+      var cv = document.createElement('canvas'); cv.width = cv.height = 512; var g2 = cv.getContext('2d'); g2.translate(256, 256); g2.strokeStyle = g2.fillStyle = '#fff'; g2.shadowColor = '#fff'; g2.shadowBlur = 8;
+      [[246, 5], [226, 2], [150, 3], [70, 4]].forEach(function (r) { g2.lineWidth = r[1]; g2.beginPath(); g2.arc(0, 0, r[0], 0, TAU); g2.stroke(); });
+      for (i = 0; i < 60; i++) { g2.save(); g2.rotate(i / 60 * TAU); if (i % 5) g2.fillRect(-1.5, -224, 3, 12); else g2.fillRect(-4, -224, 8, 34); g2.restore(); }
+      for (i = 0; i < 12; i++) { g2.save(); g2.rotate(i / 12 * TAU); g2.lineWidth = 2; g2.beginPath(); g2.arc(0, -110, 40, 0, TAU); g2.stroke(); g2.restore(); }
+      TEX.dial = new THREE.CanvasTexture(cv); TEX.dial.anisotropy = 4;
+    }
+    var floor = put(new THREE.CircleGeometry(0.85, 48), new THREE.MeshBasicMaterial({ map: TEX.dial, color: AMBER, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }), 0, -1.27, 0); floor.rotation.x = -Math.PI / 2; k.fx.add(floor);
+    var loose = [], lg = [gear(12, 0.075, 0.014, 4), gear(9, 0.05, 0.012, 0), gear(16, 0.1, 0.014, 5)], rnd = rng(101), LN = h.lite ? 5 : 9;
+    for (i = 0; i < LN; i++) { m = new THREE.Mesh(lg[i % 3], i % 2 ? copper : brass); k.fx.add(m); loose.push({ m: m, a: i / LN * TAU + rnd(), r: 1.08 + rnd() * 0.3, y: -0.15 + rnd() * 1.1, tx: rnd() * 3, tz: rnd() * 3, ph: rnd() * 9 }); }
+    k.dust(h.lite ? 18 : 36, AMBER, { size: 0.035, twinkle: true, mode: 'float', r: 1.3, h: 2.2, y: -1.1, seed: 102 });
+    var pull = []; for (i = 0; i < 3; i++) { m = new THREE.Mesh(new THREE.RingGeometry(0.965, 1, 72), new THREE.MeshBasicMaterial({ color: MINT, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.position.y = HY; k.fx.add(m); k.boards.push(m); pull.push(m); }
+    k.spin = 0; k.bob = 0.05; k.bobSpeed = 0.7;
+    var RUN = 12, STOP = 0.45, BACK = 1.55, t0 = 0, top = RUN, last = 0, s = 0, amber = new THREE.Color(AMBER), mintC = new THREE.Color(MINT);
+    k.pulse = function () { if (last - t0 < RUN) { top = s; t0 = last - RUN - STOP * 0.4; } };      // 되감기 능력 발동: 지금 위치에서 바로 거꾸로 감는다
+    k.tick(function (t, dt, cam) {
+      var p = t - t0, n, f, q, j, w = 0, fl;
+      if (cam) { k.group.getWorldPosition(_v1); turnNums(Math.atan2(cam.position.x - _v1.x, cam.position.z - _v1.z)); }
+      if (p < 0 || p >= RUN + STOP + BACK) { if (p < 0) t0 = t; else t0 += Math.floor(p / (RUN + STOP + BACK)) * (RUN + STOP + BACK); p = t - t0; top = RUN; }
+      last = t;
+      if (p < RUN) { n = Math.floor(p); f = (p - n) / 0.2; s = n + (f < 1 ? back(f) : 1); }
+      else if (p < RUN + STOP) { s = top; w = (p - RUN) / STOP * 0.35; }
+      else { f = (p - RUN - STOP) / BACK; s = top * (1 - f * f * (3 - 2 * f)); w = Math.min(1, 0.35 + Math.sin(Math.PI * f)); if (f > 0.8) w *= (1 - f) / 0.2; }
+      uS.value = s; uH.value = w; uT.value = t; k.burst = k.state === 'idle' ? w * 0.35 : 0;
+      sec.rotation.y = clock(s); minute.rotation.y = clock(2 + s / 4); hour.rotation.y = clock(10 + s / 12);
+      for (j = 0; j < gears.length; j++) gears[j].g.rotation.z = gears[j].b + gears[j].k * s * TAU / 24;
+      f = clamp01((p - Math.floor(p)) / 0.12); n = Math.floor(p) & 1 ? 1 : -1; anchor.rotation.z = p < RUN ? 0.13 * n * (2 * f - 1) : 0.13 * Math.sin(s * Math.PI);
+      k.body.rotation.y = 0.35 + s * 0.13;                // 손도 1초에 한 칸씩 돌고, 되감을 때 제자리로 돌아온다
+      glass.rotation.y = -s * TAU / 24; caps[0].rotation.z = s * TAU / 20; caps[1].rotation.z = -s * TAU / 20;
+      fl = s / 12; q = Math.pow(1 - fl, 0.55); uTop.value = 0.17 * q - 0.012; uBot.value = -0.235 + 0.15 * Math.pow(Math.max(0, fl), 0.6);
+      var y0 = 0.02, y1 = uBot.value + 0.028; stream.visible = fl < 0.995 && (p < RUN || w > 0.3) && fl > 0.002; stream.scale.y = Math.max(0.001, y0 - y1); stream.position.y = (y0 + y1) / 2; stream.material.uniforms.uF.value = (p < RUN ? t * 1.6 : -t * 5) % 97;
+      n = Math.round(((s % 12) + 12) % 12) % 12;
+      for (j = 0; j < bars.length; j++) { q = bars[j][0] === n ? 1 : 0.34; col.copy(amber).lerp(mintC, w).multiplyScalar(Math.max(q, w * 0.9)); if (q === 1) col.lerp(ONE_C, 0.35); nums.setColorAt(j, col); }
+      nums.instanceColor.needsUpdate = true;
+      h.seam.color.copy(amber).lerp(mintC, w); halo.material.color.copy(h.seam.color); halo.material.opacity = 0.24 + 0.06 * Math.sin(t * 2) + 0.4 * w; h.emblemMat.color.copy(h.seam.color); h.emblemMat.opacity = 0.75 + 0.25 * w;
+      floor.rotation.z = -s * TAU / 60 * 2; floor.material.color.copy(h.seam.color); floor.material.opacity = 0.42 + 0.4 * w;
+      for (j = 0; j < loose.length; j++) { var L = loose[j], a = L.a + s * 0.09; L.m.position.set(Math.cos(a) * L.r, L.y + 0.04 * Math.sin(t * 0.8 + L.ph), Math.sin(a) * L.r); L.m.rotation.set(L.tx, L.tz + s * 0.12, s * TAU / 12 * (j % 2 ? 1 : -1)); }
+      for (j = 0; j < 3; j++) { f = (p - RUN - 0.1 - j * 0.3) / 1.1; pull[j].visible = f > 0 && f < 1; if (pull[j].visible) { pull[j].scale.setScalar(0.12 + 1.5 * (1 - f) * (1 - f)); pull[j].material.opacity = 0.7 * Math.sin(Math.PI * f); } }
+    });
+  };
+
+  // 11 MONOCHROME ORACLE — 먹이 번진 백자 손과, 반은 희고 반은 검은 예언자의 가면
+  //   가면 뒤에서는 좌우가 같은 먹 얼룩이 끊임없이 모습을 바꾼다. 주기마다 가면이 둘로 갈라지고, 안의 먹 구슬이 ○ 또는 ✕ 로 답한다.
+  //   포션을 얻으면 pulse() 로 곧바로 열려 ○ 를 보인다.
+  BUILD.mono = function (k) {
+    var INK = 0x08080a, PAPER = 0xf4f2ec, uT = { value: 0 }, uO = { value: 0 }, i, j, m;      // uO: 가면이 열린 정도 0~1
+    function put(geo, mat, x, y, z) { var o = new THREE.Mesh(geo, mat); o.position.set(x || 0, y || 0, z || 0); return o; }
+    function glaze(color, rough, env, extra) { return new THREE.MeshStandardMaterial(Object.assign({ color: color, metalness: 0.02, roughness: rough, envMapIntensity: env }, extra || {})); }
+    var white = glaze(PAPER, 0.2, 0.7), black = glaze(INK, 0.16, 1.0), whiteF = glaze(PAPER, 0.25, 0.7, { flatShading: true }), blackF = glaze(INK, 0.2, 1.0, { flatShading: true });
+    var marble = glaze(0xffffff, 0.2, 0.7);
+    marble.onBeforeCompile = function (s) {               // 백자 유약 속에서 먹이 느리게 번지고 흐른다
+      s.uniforms.uT = uT;
+      s.vertexShader = 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = position;');
+      s.fragmentShader = 'uniform float uT; varying vec3 vL;\n' + GLSL_NOISE + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n vec2 q = vec2(vL.x + vL.z * 0.7, vL.y + vL.z * 0.4) * 3.2; vec2 wq = vec2(fb(q + uT * 0.030), fb(q + 5.2 - uT * 0.024));' +
+        ' float n = fb(q * 1.3 + wq * 2.6), vein = smoothstep(0.045, 0.0, abs(n - 0.47)), wash = smoothstep(0.52, 0.66, n), thin = smoothstep(0.02, 0.0, abs(fb(q * 2.1 - wq * 3.0) - 0.5)) * 0.5;' +
+        ' diffuseColor.rgb = mix(vec3(0.90, 0.89, 0.86), vec3(0.018, 0.018, 0.022), clamp(max(max(vein, wash), thin), 0.0, 1.0));');
+    };
+    marble.customProgramCacheKey = function () { return 'marble'; };
+    var h = blockHand(k, { body: marble, trim: black, seam: 0xffffff, emblem: emblemTex('mono'), emblemColor: 0xffffff, grip: 0.5,
+      tip: function (p, w, len) { var g = shardGeo(w * 0.42, len * 1.0, 4), c = put(g, whiteF, 0, len * 0.58, 0); c.rotation.y = Math.PI / 4; p.add(c); } });
+    k.body.position.y = -0.32;
+    // --- 손목의 주름 깃: 흰 주름과 검은 주름이 번갈아 접힌다
+    function ruff(n, r0, r1, amp, drop) {
+      var pos = [[], []], q, A, B;
+      function pt(q, r, up) { var a = q / (n * 2) * TAU; return [Math.cos(a) * r, (q & 1 ? amp : -amp) * up + drop * up, Math.sin(a) * r]; }
+      for (q = 0; q < n * 2; q++) { A = pt(q, r0, 0.25); B = pt(q + 1, r0, 0.25); var C = pt(q + 1, r1, 1), D = pt(q, r1, 1); pos[q & 1].push.apply(pos[q & 1], [].concat(A, C, B, A, D, C)); }
+      return pos.map(function (p) { var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; });
+    }
+    var wD = glaze(PAPER, 0.3, 0.6, { side: THREE.DoubleSide }), bD = glaze(INK, 0.22, 1.0, { side: THREE.DoubleSide }), collars = [];
+    [[22, 0.24, 0.6, 0.045, -0.05, -0.15], [18, 0.22, 0.46, 0.04, 0.05, -0.12]].forEach(function (c, e) {
+      var g = ruff(c[0], c[1], c[2], c[3], c[4]), grp = new THREE.Group(); grp.position.y = c[5]; grp.add(new THREE.Mesh(g[0], e ? bD : wD)); grp.add(new THREE.Mesh(g[1], e ? wD : bD)); k.part(grp); collars.push(grp);
+    });
+    [-1, 1].forEach(function (s) {                        // 팔뚝 좌우에서 펼쳐진 칼깃: 왼쪽은 희고 오른쪽은 검다
+      for (i = 0; i < 4; i++) { m = put(fin([[-0.045, 0], [0.045, 0], [0.06, 0.28], [0, 0.52 - i * 0.05], [-0.06, 0.28]], 0.022, 0.006), s < 0 ? whiteF : blackF, s * 0.27, -0.66, -0.16); m.rotation.set(-0.25, 0, -s * (0.55 + i * 0.36)); m.translateY(0.24); k.part(m); }
+    });
+    // --- 가면 (언제나 보는 사람 쪽으로 천천히 돌아선다)
+    var MY = 0.8, orc = new THREE.Group(); orc.position.y = MY; k.fx.add(orc);
+    function sq(x, s) { return Math.exp(-x * x / (s * s)); }
+    function faceZ(x, y) {                                // 얼굴의 굴곡: x 는 반쪽 안쪽 거리, y 는 -0.36 ~ 0.36
+      var e = 1 - x * x / 0.082 - Math.pow(Math.abs(y) / 0.385, 3), z = 0.19 * Math.sqrt(Math.max(0, e));
+      var nose = clamp01((0.11 - y) / 0.17) * (y < -0.075 ? Math.max(0, 1 - (-0.075 - y) / 0.028) : 1);
+      z += 0.075 * nose * sq(x, 0.021 + 0.014 * nose) + 0.012 * sq(x - 0.03, 0.013) * sq(y + 0.072, 0.017);      // 콧날 · 콧방울
+      z += 0.02 * sq(y - 0.13 - x * 0.12, 0.024) * sq(x - 0.09, 0.075) - 0.034 * sq(x - 0.098, 0.046) * sq(y - 0.075, 0.03);      // 눈썹뼈 · 눈구멍
+      z += 0.014 * sq(x - 0.135, 0.05) * sq(y + 0.045, 0.05) + 0.018 * sq(x, 0.06) * sq(y + 0.285, 0.036);      // 광대 · 턱
+      z += (0.022 * sq(y + 0.145 - 0.006 * sq(x - 0.022, 0.02), 0.012) + 0.024 * sq(y + 0.182, 0.014)) * sq(x, 0.052) - 0.012 * sq(y + 0.1635, 0.0045) * sq(x, 0.062);      // 입술
+      return z;
+    }
+    var NX = h.lite ? 16 : 26, NY = h.lite ? 40 : 64;
+    function half(s) {
+      var pos = [], idx = [], a, b, y, w, x;
+      for (b = 0; b <= NY; b++) { y = -0.36 + 0.72 * b / NY; w = 0.262 * Math.sqrt(Math.max(0.0004, 1 - Math.pow(Math.abs(y) / 0.3615, 2.6))) * (y < 0 ? 1 - 0.24 * Math.pow(-y / 0.36, 1.2) : 1); for (a = 0; a <= NX; a++) { x = w * a / NX; pos.push(s * x, y, faceZ(x, y)); } }
+      for (b = 0; b < NY; b++) for (a = 0; a < NX; a++) { var q = b * (NX + 1) + a, r = q + NX + 1; if (s > 0) idx.push(q, q + 1, r + 1, q, r + 1, r); else idx.push(q, r + 1, q + 1, q, r, r + 1); }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    }
+    function maskMat(paper, ink, key) {                   // 눈은 뚫려 있고, 반대 색으로 눈물선 · 이마의 표식 · 갈라진 금을 그린다
+      var mat = glaze(0xffffff, key === 'w' ? 0.17 : 0.13, key === 'w' ? 0.7 : 1.1, { side: THREE.DoubleSide });
+      mat.onBeforeCompile = function (s) {
+        s.vertexShader = 'varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = position;');
+        s.fragmentShader = 'varying vec3 vL;\n' + GLSL_NOISE + '\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n vec2 p = vec2(abs(vL.x), vL.y); float ex = (p.x - 0.098) / 0.058, ey = p.y - 0.073 - 0.20 * (p.x - 0.098), lid = 0.021 * (1.0 - ex * ex);' +
+          ' if (abs(ex) < 1.0 && ey < lid && ey > -lid * 0.75) discard;' +
+          ' float line = smoothstep(0.0035, 0.0015, abs(ey - 0.024 * (1.0 - ex * ex * 0.8)) ) * step(abs(ex), 1.35);' +                                                   // 눈꺼풀
+          ' line = max(line, step(p.y, 0.05) * step(-0.2, p.y) * smoothstep(0.0075 * (p.y + 0.2) / 0.25 + 0.0005, 0.0, abs(p.x - 0.098)));' +                             // 눈물선
+          ' line = max(line, step(abs(p.x) + abs(p.y - 0.225) * 0.55, 0.026) * step(0.010, abs(p.x) + abs(p.y - 0.225) * 0.55));' +                                      // 이마의 표식
+          ' line = max(line, sqrt(max(0.0, 1.0 - p.x * p.x / 0.0032)) * 0.0125 > abs(p.y + 0.163) ? step(p.x, 0.0565) : 0.0);' +                                         // 입술
+          ' float cr = abs(fb(p * 9.0 + 3.0) - 0.5 + 0.02 * vn(p * 60.0)); line = max(line, smoothstep(0.012, 0.004, cr) * smoothstep(0.11, 0.2, length(p - vec2(0.0, -0.02))) * 0.8);' +      // 잔금
+          ' diffuseColor.rgb = gl_FrontFacing ? mix(' + paper + ', ' + ink + ', line) : ' + ink + ';');
+      };
+      mat.customProgramCacheKey = function () { return 'mask' + key; }; return mat;
+    }
+    var P3 = 'vec3(0.90, 0.89, 0.86)', I3 = 'vec3(0.018, 0.018, 0.022)', halves = [], eyes = [];
+    [-1, 1].forEach(function (s) {
+      var g = new THREE.Group(), f = new THREE.Mesh(half(s), s < 0 ? maskMat(P3, I3, 'w') : maskMat(I3, P3, 'b')); f.position.z = -0.03; g.add(f);
+      var e = new THREE.Group(); e.position.set(s * 0.098, 0.073, 0.072); g.add(e); eyes.push(e);
+      e.add(new THREE.Mesh(new THREE.SphereGeometry(0.047, 18, 12), basic(s < 0 ? INK : PAPER))); m = put(new THREE.SphereGeometry(0.019, 12, 8), basic(s < 0 ? 0xffffff : INK), 0, 0.002, 0.04); m.scale.z = 0.6; e.add(m);
+      orc.add(g); halves.push(g);
+    });
+    // --- 먹 구슬과 답
+    var orb = put(new THREE.SphereGeometry(0.115, 32, 22), black, 0, 0, -0.02); orc.add(orb);
+    var uA = { uT: uT, uO: uO, uK: { value: 0 }, uD: { value: 0 } };       // uK 0: ○ · 1: ✕ , uD: 붓이 지나간 정도
+    var answer = put(new THREE.PlaneGeometry(2, 2), shader(VS_FLAT, 'uniform float uK, uD, uO; varying vec2 vP;' + GLSL_NOISE +
+      'void main(){ float a = atan(vP.x, vP.y) / 6.2831853 + 0.5, r = length(vP), n = fb(vP * 9.0), wob = (n - 0.5) * 0.09; float o = smoothstep(0.13, 0.085, abs(r - 0.62 + wob + 0.05 * a)) * step(a, uD * 1.02);' +
+      ' vec2 q = vec2(vP.x + vP.y, vP.x - vP.y) * 0.7071; float d1 = clamp(uD * 2.0, 0.0, 1.0), d2 = clamp(uD * 2.0 - 1.0, 0.0, 1.0);' +
+      ' float x = max(smoothstep(0.13, 0.08, abs(q.y + wob)) * step(-0.72, q.x) * step(q.x, -0.72 + 1.44 * d1), smoothstep(0.13, 0.08, abs(q.x + wob)) * step(-0.72, q.y) * step(q.y, -0.72 + 1.44 * d2));' +
+      ' float g = mix(o, x, uK), dry = smoothstep(0.16, 0.34, vn(vec2(r * 34.0, a * 6.0)) + 0.35 * n); gl_FragColor = vec4(vec3(1.0), g * mix(0.75, 1.0, dry) * uO); }', uA, false), 0, 0, 0.11);
+    answer.scale.setScalar(0.105); answer.renderOrder = 4; orc.add(answer);
+    // --- 등 뒤의 먹 얼룩: 좌우 대칭으로 접힌 채 서서히 다른 그림이 된다
+    var blot = put(new THREE.PlaneGeometry(2, 2), shader(VS_FLAT, 'uniform float uT, uO; varying vec2 vP;' + GLSL_NOISE +
+      'void main(){ vec2 p = vec2(abs(vP.x), vP.y); float r = length(p * vec2(0.92, 1.0)); vec2 w = vec2(fb(p * 2.2 + uT * 0.055), fb(p * 2.2 + 8.0 - uT * 0.047)); float n = fb(p * 2.7 + w * 2.2 + vec2(0.0, uT * 0.05));' +
+      ' float f = n * 1.15 + 0.17 * uO - 0.95 * r * r + 0.02 + 0.05 * vn(p * 22.0); float ink = smoothstep(0.30, 0.325, f), rim = smoothstep(0.255, 0.30, f) - ink, wash = smoothstep(0.17, 0.30, f) * 0.35;' +
+      ' float hole = smoothstep(0.62, 0.68, fb(p * 5.0 - w * 2.0 + 20.0)) * ink; vec3 c = mix(vec3(0.93), vec3(0.02), ink - hole * 0.9); float al = max(max(ink * 0.94, rim * 0.95), wash * 0.5) * smoothstep(1.0, 0.86, r); gl_FragColor = vec4(c, al); }',
+      { uT: uT, uO: uO }, false, THREE.DoubleSide), 0, 0.0, -0.2);
+    blot.scale.set(0.74, 0.66, 1); blot.renderOrder = -1; orc.add(blot);
+    // --- 손을 감는 두 줄의 붓질 (흰 획과 검은 획)
+    function stroke(r, hgt, color, seed) {                // 앞은 젖고 꼬리로 갈수록 갈라지는 붓 자국
+      return new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.97, hgt, 72, 1, true), shader('varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        'uniform vec3 uC; varying vec2 vU;' + GLSL_NOISE + 'void main(){ float u = vU.x / 0.74; if (u > 1.0) discard; float e = abs(vU.y - 0.5) * 2.0 + 0.25 * (vn(vec2(vU.x * 26.0, ' + seed + ')) - 0.5), body = smoothstep(1.0, 0.86, e / (0.35 + 0.65 * smoothstep(0.0, 0.10, 1.0 - u)));' +
+        ' float hair = vn(vec2(vU.x * 9.0, vU.y * 34.0 + ' + seed + ')), dry = smoothstep(u * 0.0 + 0.95 * (1.0 - u) - 0.25, 0.95 * (1.0 - u) + 0.05, hair * 0.9); gl_FragColor = vec4(uC, body * (1.0 - dry * 0.95) * smoothstep(0.0, 0.05, u) * 0.95); }',
+        { uC: { value: new THREE.Color(color) } }, false, THREE.DoubleSide));
+    }
+    var strokes = [[0.86, 0.13, INK, '3.1', 0.3, -0.16, -0.62, 0.42], [0.98, 0.1, 0xffffff, '7.7', -0.26, 0.2, -0.3, -0.34]].map(function (c) { var g = new THREE.Group(), o = stroke(c[0], c[1], c[2], c[3]); g.rotation.set(c[4], 0, c[5]); g.position.y = c[6]; g.add(o); k.fx.add(g); return { o: o, sp: c[7] }; });
+    // --- 바닥의 태극 · 흑백 조각 · 먹방울과 흰 점
+    var yy = put(new THREE.CircleGeometry(1, 64), shader(VS_FLAT, 'uniform float uO; varying vec2 vP;' + GLSL_NOISE +
+      'void main(){ float r = length(vP), up = length(vP - vec2(0.0, 0.42)), dn = length(vP + vec2(0.0, 0.42)); float w = step(0.0, vP.x); if (up < 0.42) w = 1.0; if (dn < 0.42) w = 0.0; if (up < 0.115) w = 0.0; if (dn < 0.115) w = 1.0;' +
+      ' float br = vn(vec2(r * 40.0, atan(vP.y, vP.x) * 3.0)), al = (1.0 - smoothstep(0.80, 0.84, r + 0.05 * (br - 0.5))) * (0.72 + 0.2 * br); float ring = smoothstep(0.03, 0.012, abs(r - 0.91 + 0.02 * (br - 0.5))); gl_FragColor = vec4(vec3(ring > 0.5 ? 0.95 : mix(0.02, 0.95, w)), max(al, ring * 0.9)); }',
+      { uO: uO }, false, THREE.DoubleSide), 0, -1.27, 0); yy.rotation.x = -Math.PI / 2; yy.scale.setScalar(0.88); k.fx.add(yy);
+    var cube = block(0.07, 0.07, 0.07, 0.007), oc = { r0: 1.0, r1: 1.3, y0: -0.75, y1: 0.7, speed: 0.3, irregular: true };
+    k.orbit(h.lite ? 3 : 6, cube, whiteF, Object.assign({ seed: 111 }, oc)); k.orbit(h.lite ? 3 : 6, cube, blackF, Object.assign({ seed: 112 }, oc));
+    k.orbit(h.lite ? 5 : 10, new THREE.SphereGeometry(0.02, 12, 8), black, { r0: 0.55, r1: 1.05, y0: -0.9, y1: 1.0, speed: 0.22, irregular: true, seed: 113 });
+    k.dust(h.lite ? 16 : 32, 0xffffff, { size: 0.03, twinkle: true, mode: 'float', r: 1.25, h: 2.3, y: -1.15, seed: 114 });
+    k.dust(h.lite ? 12 : 24, INK, { size: 0.055, normal: true, mode: 'rise', r: 0.9, h: 2.2, y: -1.2, speed: 0.08, opacity: 0.8, seed: 115 });
+    var ripple = []; for (i = 0; i < 2; i++) { m = put(new THREE.RingGeometry(i ? 0.95 : 0.92, 1, 72), new THREE.MeshBasicMaterial({ color: i ? 0xffffff : INK, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 0, 0, -0.16); orc.add(m); ripple.push(m); }
+    k.spin = 0.13; k.bob = 0.05; k.bobSpeed = 0.55;
+    var PERIOD = 9, OPEN = 5, HOLD = 3.4, t0 = 0, last = 0, forced = -1, yaw = null;
+    k.pulse = function () { var p = (last - t0) % PERIOD; if (p < OPEN || p > OPEN + HOLD) { t0 = last - OPEN; forced = 0; } };
+    k.tick(function (t, dt, cam) {
+      if (t < t0) t0 = 0;
+      last = t; var cyc = Math.floor((t - t0) / PERIOD), p = (t - t0) - cyc * PERIOD, d = p - OPEN, o = 0, f, j, a, b;
+      if (d >= 0 && d < HOLD) o = d < 0.7 ? back(d / 0.7) : (d > HOLD - 0.6 ? Math.pow(Math.max(0, (HOLD - d) / 0.6), 2) : 1); else if (d >= HOLD && forced >= 0) forced = -1;
+      if (d > -0.35 && d < 0) o = -0.05 * Math.sin((d + 0.35) / 0.35 * Math.PI);            // 열리기 직전 살짝 움츠린다
+      uT.value = t; uO.value = clamp01(o); uA.uK.value = forced >= 0 ? forced : cyc & 1; uA.uD.value = clamp01((d - 0.55) / 0.6); k.burst = k.state === 'idle' ? clamp01(o) * 0.25 : 0;
+      if (cam) {
+        k.group.getWorldPosition(_v1); a = Math.atan2(cam.position.x - _v1.x, cam.position.z - _v1.z); if (yaw === null) yaw = a;
+        b = a - yaw; b -= Math.round(b / TAU) * TAU; yaw += b * (1 - Math.exp(-dt * 1.6)); orc.rotation.y = yaw + 0.12 * Math.sin(t * 0.4) * (1 - uO.value);
+        for (j = 0; j < 2; j++) { eyes[j].rotation.y = Math.max(-0.35, Math.min(0.35, b * 0.7)) + 0.12 * Math.sin(t * 0.7) * Math.sin(t * 0.23); eyes[j].rotation.x = 0.1 * Math.sin(t * 0.37); }      // 눈은 고개보다 먼저 돌아본다
+      }
+      orc.rotation.z = 0.04 * Math.sin(t * 0.5); orc.rotation.x = 0.03 * Math.sin(t * 0.63);
+      for (j = 0; j < 2; j++) { a = j ? 1 : -1; halves[j].position.set(a * (0.001 + o * 0.17), 0, -o * 0.03); halves[j].rotation.y = a * o * 0.42; halves[j].rotation.z = -a * o * 0.05; }
+      f = 1 + 0.02 * Math.sin(t * 2.6) + 0.12 * uO.value; orb.scale.setScalar(f);
+      for (j = 0; j < 2; j++) { f = (d - 0.1 - j * 0.16) / 1.3; ripple[j].visible = f > 0 && f < 1; if (ripple[j].visible) { ripple[j].scale.setScalar(0.2 + 1.15 * Math.sqrt(f)); ripple[j].material.opacity = 0.9 * Math.pow(1 - f, 1.4); } }
+      for (j = 0; j < strokes.length; j++) strokes[j].o.rotation.y = t * strokes[j].sp + j * 2.4;
+      yy.rotation.z = -t * 0.18; collars[0].rotation.y = t * 0.1; collars[1].rotation.y = -t * 0.14;
+      a = 0.5 + 0.5 * Math.sin(t * 1.1); a = a * a * (3 - 2 * a); a = Math.max(a, uO.value); h.seam.color.setRGB(a, a, a); h.emblemMat.opacity = 0.75 + 0.25 * uO.value;      // 이음새의 빛이 검정과 하양을 오간다
+    });
+  };
+
+  // 12 LUNAR EMPRESS — 진주빛 손, 연꽃 위로 떠오른 달과 왕관, 모두를 감싼 거대한 초승달
+  //   달의 위상 = 강화 횟수(k.moon.n / 100). 만월이 되면 꽃이 모두 피고, 축복을 받는 동안 꽃들이 그녀에게 고개를 숙인다.
+  //   k.moon 이 없는 곳(제작소 미리보기)에서는 달이 스스로 차고 기운다.
+  BUILD.lunar = function (k) {
+    var uT = { value: 0 }, uB = { value: 0 }, uF = { value: 0 }, uG = { value: 0 }, i, j, m;      // uB 꽃이 핀 정도 · uF 달이 찬 정도 · uG 만월의 광휘
+    function put(geo, mat, x, y, z) { var o = new THREE.Mesh(geo, mat); o.position.set(x || 0, y || 0, z || 0); return o; }
+    var pearl = new THREE.MeshStandardMaterial({ color: 0xaaa0c8, metalness: 0.35, roughness: 0.26, envMapIntensity: 0.85 });
+    pearl.onBeforeCompile = function (s) {                // 보는 각도에 따라 빛깔이 도는 진주 + 은으로 새긴 초승달과 별
+      s.uniforms.uT = uT; s.uniforms.uF = uF; s.uniforms.uG = uG;
+      s.vertexShader = 'varying vec3 vL, vO;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vL = position; vO = normal;');
+      s.fragmentShader = 'uniform float uT, uF, uG; varying vec3 vL, vO; float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' + s.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 an = abs(vO); vec2 sq = (an.z > max(an.x, an.y) ? vL.xy : (an.x > an.y ? vL.zy : vL.xz)) * 7.5; vec2 ci = floor(sq), q = fract(sq) - 0.5; float id = hs(ci), ro = id * 6.28; q = mat2(cos(ro), -sin(ro), sin(ro), cos(ro)) * q;' +
+          ' float cres = smoothstep(0.02, 0.0, length(q) - 0.27) * smoothstep(0.0, 0.02, length(q - vec2(0.12, 0.05)) - 0.24), star = smoothstep(0.03, 0.0, sqrt(abs(q.x)) + sqrt(abs(q.y)) - 0.46), mk = id < 0.36 ? cres : (id < 0.62 ? star : 0.0);' +
+          ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.84, 1.0), mk);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float fr = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))); totalEmissiveRadiance += (0.5 + 0.5 * cos(6.2831 * (fr * 0.9 + vL.y * 0.35 + vec3(0.02, 0.34, 0.62)))) * vec3(0.55, 0.45, 0.8) * fr * 0.34;' +
+          ' totalEmissiveRadiance += vec3(0.62, 0.52, 1.0) * mk * (0.12 + 0.75 * uF * (0.6 + 0.4 * sin(uT * 1.6 + id * 40.0)) + uG * 0.7);');
+    };
+    pearl.customProgramCacheKey = function () { return 'pearl'; };
+    var silver = metal(0xcfd4e6, 0.2), dusk = metal(0x5b5488, 0.3), ice = k.crystal(0xd9ccff, { glow: 0.3, emissive: 0x7a5cff, opacity: 0.88 });
+    var h = blockHand(k, { body: pearl, trim: silver, seam: 0xcbb8ff, emblem: emblemTex('lunar'), emblemColor: 0xf2ecff, grip: 0.4, tip: tipShard(ice, 0.42, 0.95) });
+    k.body.position.y = -0.32;
+    k.part(put(block(0.54, 0.04, 0.5, 0.01), silver, 0, -0.27, 0)); k.part(put(block(0.72, 0.04, 0.66, 0.01), silver, 0, -0.93, 0));
+    // --- 수정 꽃: 꽃잎 하나하나가 뿌리를 축으로 벌어진다 (정점 셰이더, uB)
+    function flower(layers) {                             // [꽃잎 수, 길이, 폭, 다문 각, 핀 각]
+      var pos = [], ang = [], dim = [], idx = [], NX = 4, NY = h.lite ? 6 : 9, base = 0;
+      layers.forEach(function (L, li) {
+        for (var p = 0; p < L[0]; p++) {
+          var ph = (p + li * 0.5) / L[0] * TAU, a, b;
+          for (b = 0; b <= NY; b++) for (a = 0; a <= NX; a++) { pos.push(a / NX * 2 - 1, b / NY, li); ang.push(ph, L[3], L[4]); dim.push(L[1], L[2]); }
+          for (b = 0; b < NY; b++) for (a = 0; a < NX; a++) { var q = base + b * (NX + 1) + a; idx.push(q, q + 1, q + NX + 2, q, q + NX + 2, q + NX + 1); }
+          base += (NX + 1) * (NY + 1);
+        }
+      });
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3));
+      g.setAttribute('aA', new THREE.Float32BufferAttribute(ang, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(dim, 2)); g.setIndex(idx); return g;
+    }
+    function petalMat(root, tip, op) {
+      var mat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.1, roughness: 0.18, envMapIntensity: 1.0, side: THREE.DoubleSide, transparent: true, opacity: op });
+      mat.onBeforeCompile = function (s) {
+        s.uniforms.uB = uB; s.uniforms.uG = uG; s.uniforms.uRoot = { value: new THREE.Color(root) }; s.uniforms.uTip = { value: new THREE.Color(tip) };
+        s.vertexShader = 'uniform float uB; attribute vec3 aA; attribute vec2 aD; varying vec2 vQ;\n' + s.vertexShader
+          .replace('#include <beginnormal_vertex>', 'float sv = position.y, xv = position.x, th = mix(aA.y, aA.z, uB), tl = th + sv * mix(-0.55, 0.45, uB), tm = th + sv * mix(-0.28, 0.22, uB); vec2 rh = aD.x * sv * vec2(sin(tm), cos(tm)); float wd = aD.y * pow(max(sin(3.14159 * pow(sv, 0.72)), 0.0), 0.8) * (1.0 - 0.25 * sv);' +
+            ' float cupv = 0.42 * aD.y * xv * xv * (wd / aD.y); vec3 pp = vec3(rh.x - cupv * cos(tl) + 0.012, rh.y + cupv * sin(tl), wd * xv); float ca = cos(aA.x), sa = sin(aA.x); vec3 nn = normalize(vec3(-cos(tl), sin(tl), -0.75 * xv));' +
+            ' vec3 objectNormal = vec3(ca * nn.x - sa * nn.z, nn.y, sa * nn.x + ca * nn.z); vQ = vec2(xv, sv);')
+          .replace('#include <begin_vertex>', 'vec3 transformed = vec3(ca * pp.x - sa * pp.z, pp.y, sa * pp.x + ca * pp.z);');
+        s.fragmentShader = 'uniform float uB, uG; uniform vec3 uRoot, uTip; varying vec2 vQ;\n' + s.fragmentShader
+          .replace('#include <color_fragment>', '#include <color_fragment>\n float vn1 = smoothstep(0.86, 1.0, abs(fract(vQ.x * (2.4 + 1.6 * vQ.y)) * 2.0 - 1.0)) * (1.0 - vQ.y); diffuseColor.rgb = mix(uRoot, uTip, smoothstep(0.0, 0.75, vQ.y)) * (1.0 - 0.25 * vn1); diffuseColor.a *= 0.72 + 0.28 * vQ.y;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n float eg = smoothstep(0.72, 1.0, abs(vQ.x)) + smoothstep(0.86, 1.0, vQ.y); totalEmissiveRadiance += uTip * eg * (0.16 + 0.3 * uB + 0.35 * uG) + uRoot * (1.0 - vQ.y) * (0.10 + 0.35 * uB + 0.35 * uG);');
+      };
+      mat.customProgramCacheKey = function () { return 'petal'; }; return mat;
+    }
+    var MY = 0.67, lotus = new THREE.Mesh(flower([[9, 0.34, 0.095, 0.42, 1.5], [9, 0.29, 0.085, 0.3, 1.12], [7, 0.22, 0.07, 0.2, 0.78]]), petalMat(0x8a63ff, 0xf6f0ff, 0.94)); lotus.position.y = 0.44; lotus.frustumCulled = false; k.fx.add(lotus);
+    // --- 달 (uF 만큼 찬 위상으로 보인다) · 달무리 · 왕관
+    var moon = put(new THREE.SphereGeometry(0.16, 40, 28), shader('varying vec3 vN, vL; void main(){ vL = position; vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      'uniform float uF, uG; varying vec3 vN, vL;' + GLSL_NOISE + 'float cr(vec3 p, vec3 c, float r){ float d = distance(p, normalize(c)) / r; return smoothstep(1.0, 0.8, d) * 0.22 - smoothstep(0.16, 0.0, abs(d - 1.0)) * 0.16; }' +
+      'void main(){ vec3 p = normalize(vL), n = normalize(vN); float th = (1.0 - uF) * 3.14159; float lit = smoothstep(-0.10, 0.16, dot(n, vec3(sin(th), 0.0, cos(th))));' +
+      ' float mare = smoothstep(0.42, 0.62, fb(p.xy * 2.6 + p.z * 1.7 + 3.0)), g = 0.94 - 0.27 * mare + 0.12 * (fb(p.yz * 9.0 + p.x * 7.0) - 0.5);' +
+      ' g -= cr(p, vec3(0.5, 0.4, 0.8), 0.24) + cr(p, vec3(-0.6, 0.1, 0.7), 0.17) + cr(p, vec3(0.1, -0.7, 0.6), 0.21) + cr(p, vec3(-0.3, 0.7, 0.4), 0.15) + cr(p, vec3(0.9, -0.2, 0.1), 0.2) + cr(p, vec3(-0.5, -0.3, -0.8), 0.27) + cr(p, vec3(0.4, 0.2, -0.9), 0.2);' +
+      ' float rim = pow(1.0 - max(0.0, n.z), 2.5); vec3 c = mix(vec3(0.075, 0.06, 0.16), mix(vec3(1.0, 0.98, 0.93), vec3(0.86, 0.80, 1.0), rim) * g * (0.84 + 0.10 * uG), lit) + vec3(0.45, 0.36, 0.85) * rim * (0.25 + 0.4 * uG); gl_FragColor = vec4(c, 1.0); }', { uF: uF, uG: uG }, false), 0, MY, 0);
+    moon.material.transparent = false; moon.material.depthWrite = true; k.fx.add(moon);
+    var haze = k.glow(0xb9a4ff, 0.8, MY, 0.3);
+    var crown = new THREE.Group(); crown.position.y = MY + 0.2; k.fx.add(crown);
+    m = put(new THREE.TorusGeometry(0.105, 0.009, 6, 48), silver); m.rotation.x = Math.PI / 2; crown.add(m); m = put(new THREE.TorusGeometry(0.108, 0.004, 5, 48), h.seam, 0, 0.018, 0); m.rotation.x = Math.PI / 2; crown.add(m);
+    var spk = shardGeo(0.017, 0.15, 4), bead = new THREE.SphereGeometry(0.011, 10, 8);
+    for (i = 0; i < 10; i++) { var ca = i / 10 * TAU, tall = i % 2 ? 0.62 : 1; m = put(spk, i % 2 ? silver : ice, Math.cos(ca) * 0.106, 0.004, Math.sin(ca) * 0.106); m.scale.y = tall; m.rotation.set(Math.sin(ca) * 0.22, 0, -Math.cos(ca) * 0.22); crown.add(m); if (i % 2) crown.add(put(bead, h.seam, Math.cos(ca) * 0.132, 0.108, Math.sin(ca) * 0.132)); }
+    // --- 모두를 감싸는 초승달과 거기 매달린 수정 방울 (보는 사람 쪽으로 천천히 돌아선다)
+    var arc = new THREE.Group(); k.fx.add(arc);
+    function crescent(R, r, ox, oy, d, bev) {             // 바깥 원에서 어긋난 원을 덜어 낸 모양
+      var D = Math.sqrt(ox * ox + oy * oy), dir = Math.atan2(oy, ox), x = (D * D + R * R - r * r) / (2 * D), al = Math.acos(x / R), be = Math.atan2(R * Math.sin(al), x - D), s = new THREE.Shape(), q, n = 72, a;
+      for (q = 0; q <= n; q++) { a = dir + al + (TAU - 2 * al) * q / n; s[q ? 'lineTo' : 'moveTo'](Math.cos(a) * R, Math.sin(a) * R); }
+      for (q = 1; q < n; q++) { a = dir - be - (TAU - 2 * be) * q / n; s.lineTo(ox + Math.cos(a) * r, oy + Math.sin(a) * r); }
+      var g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 2 }); g.translate(0, 0, -d / 2); return g;
+    }
+    arc.add(new THREE.Mesh(crescent(1.1, 0.94, 0.17, 0.12, 0.03, 0.012), silver)); m = new THREE.Mesh(crescent(1.075, 0.975, 0.105, 0.075, 0.05, 0.004), pearl); arc.add(m);
+    var glowArc = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), shader(VS_FLAT, 'uniform float uF, uG, uT; varying vec2 vP; void main(){ vec2 p = vP * 1.35; float o = length(p), n = length(p - vec2(0.17, 0.12)); float d = max(o - 1.1, 0.94 - n), g = exp(-max(d, 0.0) * 9.0) * step(0.0, d) * (0.18 + 0.3 * uF + 0.5 * uG);' +
+      ' float ray = pow(0.5 + 0.5 * sin(atan(p.y, p.x) * 24.0 + uT * 0.3), 6.0) * exp(-max(o - 1.1, 0.0) * 6.0) * step(1.1, o) * uG * 0.4; g = (g + ray) * smoothstep(1.35, 1.05, o); gl_FragColor = vec4(0.74, 0.66, 1.0, clamp(g, 0.0, 1.0)); }', { uF: uF, uG: uG, uT: uT }, true), 0, 0, -0.03); glowArc.scale.setScalar(1.35); arc.add(glowArc);
+    var drops = [], thread = new THREE.CylinderGeometry(0.0022, 0.0022, 1, 4), gem = new THREE.OctahedronGeometry(0.024, 0); thread.translate(0, -0.5, 0);
+    [[0.42, 0.3], [0.62, 0.2], [2.2, 0.26], [2.5, 0.38], [2.78, 0.2]].forEach(function (d, n) {      // [매단 각도, 줄 길이]
+      var g = new THREE.Group(), R = n < 2 ? 1.09 : 1.0; g.position.set(Math.cos(d[0]) * R, Math.sin(d[0]) * R - 0.03, 0); m = new THREE.Mesh(thread, silver); m.scale.y = d[1]; g.add(m); m = put(gem, ice, 0, -d[1] - 0.035, 0); m.scale.y = 1.6; g.add(m); g.add(put(bead, h.seam, 0, -d[1] * 0.55, 0)); arc.add(g); drops.push(g);
+    });
+    // --- 손목에서 흘러내리는 얇은 베일
+    var veilM = shader('uniform float uT; attribute vec3 aV; varying vec3 vN2, vV2; varying vec2 vU; vec3 pv(float u, float v){ float s = aV.x, a = aV.y + (v - 0.5) * (0.35 + 0.95 * u) + 0.12 * sin(uT * 0.7 + u * 3.0 + s), r = 0.27 + 0.62 * pow(u, 1.25) + 0.045 * sin(uT * 1.3 + u * 6.0 + v * 7.0 + s * 2.0) * u; return vec3(sin(a) * r, -0.50 - 0.80 * u + 0.18 * u * u + 0.04 * sin(uT * 1.1 - u * 7.0 + v * 5.0 + s) * u, cos(a) * r); }' +
+      'void main(){ vU = uv; vec3 p = pv(uv.x, uv.y), du = pv(uv.x + 0.02, uv.y) - p, dv = pv(uv.x, uv.y + 0.02) - p; vec4 mv = modelViewMatrix * vec4(p, 1.0); vN2 = normalize(normalMatrix * cross(du, dv)); vV2 = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      'uniform float uG; varying vec3 vN2, vV2; varying vec2 vU; void main(){ float f = 1.0 - abs(dot(normalize(vN2), normalize(vV2))), hem = smoothstep(0.93, 0.97, vU.x) + smoothstep(0.96, 0.985, abs(vU.y * 2.0 - 1.0)); vec2 q = fract(vU * vec2(9.0, 6.0)) - 0.5; float st = smoothstep(0.02, 0.0, sqrt(abs(q.x)) + sqrt(abs(q.y)) - 0.34);' +
+      ' vec3 c = mix(vec3(0.72, 0.66, 0.95), vec3(1.0), f * 0.8) + vec3(0.4, 0.3, 0.7) * st; gl_FragColor = vec4(c, (0.13 + 0.5 * f * f + 0.55 * hem + 0.4 * st + 0.08 * uG) * smoothstep(0.0, 0.08, vU.x)); }', { uT: uT, uG: uG }, false, THREE.DoubleSide);
+    for (i = 0; i < 3; i++) { var vg = new THREE.PlaneGeometry(1, 1, 22, 10), av = new Float32Array(vg.attributes.position.count * 3); for (j = 0; j < av.length; j += 3) { av[j] = i * 2.1; av[j + 1] = Math.PI + (i - 1) * 1.45; } vg.setAttribute('aV', new THREE.BufferAttribute(av, 3)); m = new THREE.Mesh(vg, veilM); m.frustumCulled = false; m.position.y = 0.3; k.body.add(m); }
+    // --- 둘레에 돋은 달꽃: 마디마다 굽는 줄기. 만월이면 손을 향해 고개를 숙인다
+    var stemM = metal(0x9fa6d6, 0.35, 0x2a2060, 0.5), bloomG = flower([[7, 0.15, 0.046, 0.3, 1.45], [6, 0.115, 0.038, 0.18, 0.95]]), bloomM = petalMat(0x6b7dff, 0xeef0ff, 0.94), buds = [], NF = h.lite ? 5 : 8, SEG = h.lite ? 3 : 5;
+    var leafG = fin([[-0.02, 0], [0.02, 0], [0.035, 0.09], [0, 0.22], [-0.035, 0.09]], 0.008, 0.002);
+    for (i = 0; i < NF; i++) {
+      var fa = i / NF * TAU + 0.35, fr = 0.8 + (i * 7 % 5) * 0.045, fh = (0.51 + (i * 5 % 4) * 0.135) / SEG, seg = new THREE.CylinderGeometry(0.0085, 0.011, fh, 6), root = new THREE.Group(), par = root, js = []; seg.translate(0, fh / 2, 0);
+      root.position.set(Math.sin(fa) * fr, -1.26, Math.cos(fa) * fr); root.rotation.y = fa + Math.PI; k.fx.add(root);      // 로컬 +z 가 손을 향한다
+      for (j = 0; j < SEG; j++) { var jn = new THREE.Group(); jn.position.y = j ? fh : 0; par.add(jn); jn.add(new THREE.Mesh(seg, stemM)); if (j === 1) [-1, 1].forEach(function (s) { m = put(leafG, stemM, s * 0.03, -0.02, 0); m.rotation.z = -s * 0.85; jn.add(m); }); par = jn; js.push(jn); }
+      var hd = new THREE.Group(); hd.position.y = fh; par.add(hd); m = new THREE.Mesh(bloomG, bloomM); m.frustumCulled = false; hd.add(m); hd.add(put(bead, h.seam, 0, 0.022, 0)); js.push(hd); buds.push({ j: js, ph: i * 1.7 });
+    }
+    // --- 물거울 · 빛기둥 · 흩날리는 꽃잎 · 달나방 · 별
+    var pool = put(new THREE.CircleGeometry(1, 64), shader(VS_FLAT, 'uniform float uT, uF, uG; varying vec2 vP;' + GLSL_NOISE + 'void main(){ vec2 p = vP + 0.02 * vec2(vn(vP * 9.0 + uT * 0.6), vn(vP * 9.0 - uT * 0.5 + 4.0)); float r = length(p), e = 1.0 - smoothstep(0.55, 1.0, r);' +
+      ' float w = 0.0; for (int i = 0; i < 3; i++) { float q = fract(uT * 0.13 + float(i) / 3.0); w += smoothstep(0.022, 0.0, abs(r - q)) * (1.0 - q); } vec2 c = p * 1.9; float cres = smoothstep(0.02, 0.0, length(c) - 1.25) * smoothstep(0.0, 0.03, length(c - vec2(0.28, 0.16)) - 1.02);' +
+      ' float g = clamp(0.12 * e + w * 0.5 + cres * (0.35 + 0.3 * uF) * (0.8 + 0.2 * vn(p * 30.0)) + uG * 0.25 * e, 0.0, 1.0); gl_FragColor = vec4(mix(vec3(0.42, 0.36, 0.95), vec3(0.95, 0.92, 1.0), g), g * e * 0.95); }', { uT: uT, uF: uF, uG: uG }, true, THREE.DoubleSide), 0, -1.27, 0); pool.rotation.x = -Math.PI / 2; k.fx.add(pool);
+    var beam = put(new THREE.CylinderGeometry(0.42, 0.62, 2.7, 40, 1, true), shader('varying vec2 vU; varying float vF; void main(){ vU = uv; vec3 n = normalize(normalMatrix * normal); vF = abs(n.z); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      'uniform float uG, uT; varying vec2 vU; varying float vF; void main(){ float s = 0.6 + 0.4 * sin(vU.x * 75.0 + uT * 0.6) * sin(vU.x * 31.0 - uT * 0.4); gl_FragColor = vec4(0.80, 0.74, 1.0, uG * 0.26 * s * vF * smoothstep(0.0, 0.25, vU.y) * smoothstep(1.0, 0.6, vU.y)); }', { uG: uG, uT: uT }, true, THREE.DoubleSide), 0, 0.05, 0); k.fx.add(beam);
+    var PN = h.lite ? 12 : 30, petals = new THREE.InstancedMesh(fin([[-0.012, -0.03], [0.012, -0.03], [0.022, 0.005], [0, 0.04], [-0.022, 0.005]], 0.004, 0.001), k.crystal(0xe9deff, { glow: 0.5, emissive: 0x9a7bff }), PN), seedP = [], rnd = rng(121), E = new THREE.Euler(), S1 = new THREE.Vector3(1, 1, 1);
+    for (i = 0; i < PN * 4; i++) seedP.push(rnd()); petals.frustumCulled = false; k.fx.add(petals);
+    var wingS = new THREE.Shape(); wingS.moveTo(0, -0.01); wingS.quadraticCurveTo(0.03, 0.075, 0.095, 0.07); wingS.quadraticCurveTo(0.09, 0.02, 0.05, 0.0); wingS.quadraticCurveTo(0.075, -0.03, 0.045, -0.085); wingS.quadraticCurveTo(0.012, -0.05, 0, -0.01);
+    var wingG = new THREE.ShapeGeometry(wingS, 5), wingM = new THREE.MeshBasicMaterial({ color: 0xc9bbff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, toneMapped: false }), moths = []; wingG.rotateX(-Math.PI / 2);
+    for (i = 0; i < (h.lite ? 2 : 5); i++) { var mg = new THREE.Group(), wl = new THREE.Mesh(wingG, wingM), wr = new THREE.Mesh(wingG, wingM); wl.scale.x = -1; mg.add(wl); mg.add(wr); k.fx.add(mg); moths.push({ g: mg, l: wl, r: wr, a: i * 1.3, R: 0.6 + (i % 3) * 0.2, y: 0.1 + (i % 4) * 0.25, ph: i * 2.1 }); }
+    k.dust(h.lite ? 20 : 44, 0xe4dcff, { size: 0.06, star: true, twinkle: true, mode: 'float', r: 1.35, h: 2.3, y: -1.15, seed: 122 });
+    k.spin = 0.12; k.bob = 0.045; k.bobSpeed = 0.55;
+    var yaw = null, f0 = 0, bloom = 0, glow = 0, bow = 0, omen = null, omenT = 0, last = 0, CY = 15;
+    k.moon = null;                                        // { n: 0~99, sure: 남은 확정 횟수 } — 장착했을 때만 채워진다
+    k.pulse = function (kind) { omen = kind; omenT = last; };      // 'yes' 축복 · 'no' 축복 없이 달이 기운다
+    k.tick(function (t, dt, cam) {
+      var j, q, a, b, p, F, G, W, ot = t - omenT, e; last = t; if (omen && (ot > 2.6 || ot < 0)) omen = null;
+      if (k.moon) { F = k.moon.sure || omen ? 1 : k.moon.n / 100; G = k.moon.sure ? 1 : (omen ? Math.max(0, 1 - ot / 1.2) : 0); W = omen === 'yes' || k.moon.sure ? 1 : 0; e = 1 - Math.exp(-dt * 2.6); }
+      else { p = t % CY; F = p < 7 ? p / 7 : (p < 11.5 ? 1 : Math.max(0, 1 - (p - 11.5) / 3)); G = clamp01((p - 6.8) / 0.8) * clamp01((11.8 - p) / 1.0); W = G; e = 1 - Math.exp(-dt * 6); }
+      f0 += (F - f0) * e; glow += (G - glow) * e; bow += (W - bow) * (1 - Math.exp(-dt * 2.2)); bloom += (0.12 + 0.88 * F * F - bloom) * e;
+      uT.value = t; uF.value = f0; uG.value = glow; uB.value = bloom + 0.02 * Math.sin(t * 1.2); k.burst = k.state === 'idle' ? glow * 0.18 : 0;
+      if (cam) { k.group.getWorldPosition(_v1); a = Math.atan2(cam.position.x - _v1.x, cam.position.z - _v1.z); if (yaw === null) yaw = a; b = a - yaw; b -= Math.round(b / TAU) * TAU; yaw += b * (1 - Math.exp(-dt * 1.4)); arc.rotation.y = yaw + 0.16 * Math.sin(t * 0.3); arc.position.set(-Math.sin(yaw) * 0.36, 0, -Math.cos(yaw) * 0.36); }
+      arc.rotation.z = 0.03 * Math.sin(t * 0.45);
+      for (j = 0; j < drops.length; j++) drops[j].rotation.z = -arc.rotation.z + 0.09 * Math.sin(t * 1.3 + j * 1.4);
+      moon.rotation.y = t * 0.12; moon.position.y = MY + 0.03 * f0 + 0.008 * Math.sin(t * 1.1); lotus.rotation.y = -t * 0.1; haze.position.y = moon.position.y; haze.scale.setScalar(0.62 + 0.25 * f0 + 0.35 * glow); haze.material.opacity = 0.12 + 0.2 * f0 + 0.3 * glow;
+      crown.position.y = moon.position.y + 0.175 + 0.03 * glow + 0.006 * Math.sin(t * 1.4); crown.rotation.y = t * 0.35;
+      for (j = 0; j < buds.length; j++) { q = buds[j]; a = 0.05 + 0.035 * Math.sin(t * 0.9 + q.ph); b = bow * (0.9 + 0.1 * Math.sin(t * 1.1 + q.ph)); for (p = 0; p < SEG; p++) q.j[p].rotation.x = (a * 3 + b * 1.15 * p / (SEG - 1) * 2) / SEG - (p ? 0 : 0.1); q.j[SEG].rotation.x = 0.35 + b * 0.6; q.j[0].rotation.z = 0.05 * Math.sin(t * 0.7 + q.ph * 2); }
+      for (j = 0; j < PN; j++) { q = j * 4; p = (seedP[q] + t * (0.045 + 0.03 * seedP[q + 1])) % 1; a = seedP[q + 2] * TAU + t * 0.25; b = 0.35 + 0.85 * seedP[q + 3] + 0.1 * Math.sin(t + j); _v1.set(Math.cos(a) * b, 1.15 - 2.38 * p, Math.sin(a) * b); _q1.setFromEuler(E.set(t * 0.9 + j, t * 0.6 + j * 2, j)); q = Math.min(1, p * 8, (1 - p) * 8) * (0.7 + 0.5 * glow); S1.set(q, q, q); petals.setMatrixAt(j, _m1.compose(_v1, _q1, S1)); }
+      petals.instanceMatrix.needsUpdate = true;
+      for (j = 0; j < moths.length; j++) { q = moths[j]; a = q.a + t * 0.33; b = Math.sin(t * 11 + q.ph) * 0.75 + 0.35; q.g.position.set(Math.cos(a) * q.R, q.y + 0.12 * Math.sin(t * 0.9 + q.ph), Math.sin(a) * q.R); q.g.rotation.set(0.5, -a, 0); q.r.rotation.z = b; q.l.rotation.z = -b; }
+      h.seam.color.setRGB(0.58 + 0.3 * f0 + 0.12 * glow, 0.5 + 0.32 * f0 + 0.15 * glow, 0.95 + 0.05 * glow); h.emblemMat.opacity = 0.55 + 0.3 * f0 + 0.15 * glow;
+    });
+  };
+
   window.Gauntlets.create = function (id, opts) {
     var def = BY_ID[id];
-    return def ? new Kit(def, !!(opts && opts.instant)) : null;
+    return def && !def.soon ? new Kit(def, !!(opts && opts.instant)) : null;
   };
 })();

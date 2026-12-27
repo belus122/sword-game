@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>LUNARIA 미리보기</title>
+<style>html,body{margin:0;height:100%;background:#07050f;overflow:hidden;font:14px/1.5 "Malgun Gothic",system-ui,sans-serif;color:#e9e4ff}canvas{display:block;width:100%;height:100%;touch-action:none}
+#bar{position:fixed;left:16px;bottom:16px;display:flex;gap:8px;flex-wrap:wrap}button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #6a5bb0;background:#1a1433;color:inherit;font:inherit;cursor:pointer}button[aria-pressed=true]{background:#4a37a0}#info{position:fixed;left:16px;top:16px}</style>
+<canvas id="c"></canvas><div id="info">불러오는 중…</div><div id="bar"><button id="fx" aria-pressed="true">이펙트</button><button id="spin" aria-pressed="true">자동 회전</button><button id="day" aria-pressed="false">낮 배경</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// 게임과 같은 Three.js 0.147 · ACES 톤매핑으로 LUNARIA.glb 를 확인한다. 로컬 서버에서 열어야 한다.
+var $=function(i){return document.getElementById(i)},R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;
+var S=new THREE.Scene(),C=new THREE.PerspectiveCamera(36,1,.1,100),O=new THREE.OrbitControls(C,$('c'));C.position.set(1.6,1.6,11);O.target.set(0,1.27,0);O.enableDamping=true;O.minDistance=2;O.maxDistance=18;S.background=new THREE.Color(0x07050f);
+var env=new THREE.Scene();env.add(new THREE.Mesh(new THREE.SphereGeometry(20,16,8),new THREE.MeshBasicMaterial({color:0x0b0820,side:THREE.BackSide})));
+[[1.5,1.5,1.8,0,9,2,8,8],[.9,.7,1.8,9,1,3,5,9],[.6,.7,1.5,-9,2,-3,5,9],[1.1,1.05,1.4,-2,1,10,4,6]].forEach(function(p){var m=new THREE.Mesh(new THREE.PlaneGeometry(p[6],p[7]),new THREE.MeshBasicMaterial({color:new THREE.Color(p[0],p[1],p[2]),side:THREE.DoubleSide}));m.position.set(p[3],p[4],p[5]);m.lookAt(0,0,0);env.add(m)});
+var pm=new THREE.PMREMGenerator(R);S.environment=pm.fromScene(env,.03).texture;var k=new THREE.DirectionalLight(0xe8e4ff,.65);k.position.set(-3,6,6);S.add(k);var r=new THREE.DirectionalLight(0x9a6bff,.9);r.position.set(4,3,-6);S.add(r);
+var root=new THREE.Group(),fx=null,mix=null,on={fx:true,spin:true,day:false};S.add(root);var L=new THREE.GLTFLoader();function err(e){$('info').textContent='불러오지 못했습니다. 로컬 서버로 열었는지 확인하세요.';console.error(e)}
+L.load('LUNARIA.glb',function(g){root.add(g.scene);window.LUN=g.scene;$('info').textContent='LUNARIA · THE FLOWER OF THE ETERNAL MOON'},undefined,err);
+L.load('LUNARIA_FX.glb',function(g){fx=g.scene;root.add(fx);fx.visible=on.fx;mix=new THREE.AnimationMixer(fx);g.animations.forEach(function(a){mix.clipAction(a).play()})},undefined,err);
+['fx','spin','day'].forEach(function(i){$(i).onclick=function(){on[i]=!on[i];$(i).setAttribute('aria-pressed',on[i]);if(fx)fx.visible=on.fx;S.background.set(on.day?0xc9dcea:0x07050f)}});
+var K=new THREE.Clock();(function f(){requestAnimationFrame(f);var d=Math.min(K.getDelta(),.05),w=innerWidth,h=innerHeight,s=R.getSize(new THREE.Vector2());if(s.x!==w||s.y!==h){R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()}if(on.spin)root.rotation.y+=d*.35;if(mix)mix.update(d);O.update();R.render(S,C)})();
+</script></html>

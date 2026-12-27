@@ -15,7 +15,11 @@
     mode: 'procedural',                                   // 'procedural' | 'glb'
     glbUrl: function (theme, level) { return 'models/' + theme + '_' + level + '.glb'; }
   };
+  var LUNARIA = window.LunariaSword;                      // +26 은 Blender 모델이라 따로 불러온다
   function provideSword(theme, level) {
+    if (level === LUNARIA.LEVEL) return LUNARIA.load().catch(function (err) {      // 못 불러와도 강화로 얻은 단계는 지킨다 (기본 형상으로 대신한다)
+      console.error(err); return SwordModel.createSword(level, theme);
+    });
     if (SWORD_SOURCE.mode === 'glb') return SwordModel.loadGLB(SWORD_SOURCE.glbUrl(theme, level), level, theme);
     return Promise.resolve(SwordModel.createSword(level, theme));
   }
@@ -101,6 +105,7 @@
   // ------------------------------------------------------------------
   // 평원 배경 — 하늘 · 풀밭 · 먼 언덕 · 풀 포기 · 구름 (전부 코드로 만든다)
   // ------------------------------------------------------------------
+  var plains = new THREE.Group(); scene.add(plains);      // 평원의 모든 것 — 바이옴이 바뀌면(js/biome) 통째로 숨긴다
   function buildPlains() {
     var sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
@@ -108,7 +113,7 @@
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ float h = clamp(vP.y, 0.0, 1.0); gl_FragColor = vec4(mix(bottom, top, pow(h, 0.55)), 1.0); }'
     }));
-    sky.renderOrder = -1; scene.add(sky);
+    sky.renderOrder = -1; plains.add(sky);
 
     var gc = document.createElement('canvas'); gc.width = gc.height = 256;      // 풀밭 결 (얼룩진 초록 + 짧은 풀잎 선)
     var g = gc.getContext('2d'), i;
@@ -128,7 +133,7 @@
     var mat = new THREE.MeshStandardMaterial({ map: gTex, color: 0xffffff, roughness: 1, metalness: 0, envMapIntensity: 0.05 });
     var ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), mat);
     ground.rotation.x = -Math.PI / 2; ground.position.y = GROUND_Y; ground.receiveShadow = true;
-    scene.add(ground);
+    plains.add(ground);
 
     var hillMat = new THREE.MeshStandardMaterial({ color: 0x55803a, roughness: 1, metalness: 0, flatShading: true });
     var hillGeo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -137,7 +142,7 @@
       var hill = new THREE.Mesh(hillGeo, hillMat);
       hill.scale.set(40 + Math.random() * 50, 8 + Math.random() * 16, 30 + Math.random() * 30);
       hill.position.set(Math.cos(a) * r, GROUND_Y - 1, Math.sin(a) * r); hill.rotation.y = Math.random() * Math.PI;
-      scene.add(hill);
+      plains.add(hill);
     }
 
     var tufts = PERF.low ? 500 : 1400;                                       // 가까운 풀 포기
@@ -152,7 +157,7 @@
       blades.setMatrixAt(i, m4.compose(p, q, sc));
       blades.setColorAt(i, col.setHSL(0.24 + Math.random() * 0.06, 0.5, 0.28 + Math.random() * 0.14));
     }
-    scene.add(blades);
+    plains.add(blades);
 
     var cc = document.createElement('canvas'); cc.width = 128; cc.height = 64;   // 구름
     var cg2 = cc.getContext('2d');
@@ -168,7 +173,7 @@
       var cloud = new THREE.Sprite(cloudMat);
       cloud.position.set(Math.cos(ca) * cr, 45 + Math.random() * 50, Math.sin(ca) * cr);
       var cs = 60 + Math.random() * 60; cloud.scale.set(cs, cs * 0.4, 1);
-      scene.add(cloud);
+      plains.add(cloud);
     }
     return mat;
   }
@@ -293,7 +298,7 @@
     scene.environment = envMaps[(c && c.env) || theme];        // 배경(평원)·바닥·받침대 색은 테마와 상관없이 고정
     rim.color.set(s.rim); burst.color.set(s.burst);
     fill.color.set(s.fill || 0x7f95c8); fill.intensity = s.fill ? 0.8 : 0.25;      // +22: 보조광이 붉다 (윤곽광은 푸르다)
-    document.body.className = 'theme-' + theme + (c && c.singularity ? ' singularity' : c && c.lucid ? ' lucid' : c && c.illusionary ? ' illusionary' : (c && c.apostolos ? ' apostolos' : (c && c.radiance ? ' radiance' : '')));
+    document.body.className = 'theme-' + theme + (c && c.lunaria ? ' lunaria' : c && c.singularity ? ' singularity' : c && c.lucid ? ' lucid' : c && c.illusionary ? ' illusionary' : (c && c.apostolos ? ' apostolos' : (c && c.radiance ? ' radiance' : '')));
   }
 
   // ------------------------------------------------------------------
@@ -306,25 +311,35 @@
   var current = null, level = 0, theme = 'fire', requestId = 0;
   var state = { autoRotate: true, explode: false, explodeT: 0, pop: 0 };
 
+  var pendingUp = false;        // +26 을 얻었지만 모델을 불러오는 중 — 그동안 강화 · 판매 · 단계 변경을 막는다
+  function mount(handle, c) {
+    if (current) { tilt.remove(current.group); current.dispose(); }
+    current = handle;
+    handle.group.position.y = -1.0;           // 검의 중심이 회전축에 오도록
+    tilt.add(handle.group);
+    if (PERF.low) trimShadows(handle.group);
+    applySceneTheme(theme, c);
+    runeMat.color.copy(c.glowColor).multiplyScalar(Math.min(1, c.glow));
+    buildStage(c);
+  }
+
   function show(nextTheme, nextLevel, withFx) {
     nextLevel = Math.max(0, Math.min(SwordModel.MAX_LEVEL, nextLevel));
+    if (window.Shop) window.Shop.saveLevel(nextLevel);      // 새로고침해도 검이 그대로 남는다
     var id = ++requestId;
+    pendingUp = nextLevel === LUNARIA.LEVEL;
     provideSword(nextTheme, nextLevel).then(function (handle) {
       if (id !== requestId) { handle.dispose(); return; }
-      if (current) { tilt.remove(current.group); current.dispose(); }
-      current = handle; level = nextLevel; theme = nextTheme;
-      handle.group.position.y = -1.0;           // 검의 중심이 회전축에 오도록
-      tilt.add(handle.group);
-      if (PERF.low) trimShadows(handle.group);
-      var c = SwordModel.getConfig(theme, level);
-      applySceneTheme(theme, c);
-      runeMat.color.copy(c.glowColor).multiplyScalar(Math.min(1, c.glow));
-      buildStage(c);
+      pendingUp = false;
+      level = nextLevel; theme = nextTheme;
+      mount(handle, SwordModel.getConfig(theme, level));
       if (withFx) { state.pop = 1; flash(); }
+      if (level === LUNARIA.LEVEL - 1) LUNARIA.load().catch(function () {});      // 다음 단계 모델을 미리 받아 둔다
       // 컷신 미리 불러오기는 하지 않는다: 숨은 iframe 이 WebGL 을 초기화하며 +19 등에서 심한 랙을 일으켰다.
       // 대신 강화 순간(암전 중)에 불러온다 — playHell() 이 불러올 때까지 검은 화면으로 기다린다.
       renderUI();
     }).catch(function (err) {
+      pendingUp = false;
       console.error(err);
       document.getElementById('desc').textContent = '모델을 불러오지 못했습니다: ' + err.message;
     });
@@ -515,8 +530,9 @@
   //   +23 은 illusionary.html (ILLUSIONARY, 120초). 건너뛰어도 +23 검이 지급된다.
   //   +24 는 lucid.html (LUCID DREAM, 300초). 건너뛰어도 +24 검이 지급된다.
   //   +25 는 singularity.html (SINGULARITY, 60초). 건너뛰어도 +25 검이 지급된다.
+  //   +26 은 lunaria.html (LUNARIA, 100초). 건너뛰어도 +26 검이 지급된다.
   var HELL_WAIT = 40000;
-  var CUTS = { 20: 'sovereign.html?embed=1', 21: 'radiance.html?embed=1', 22: 'apostolos.html?embed=1', 23: 'illusionary.html?embed=1', 24: 'lucid.html?embed=1', 25: 'singularity.html?embed=1' };
+  var CUTS = { 20: 'sovereign.html?embed=1', 21: 'radiance.html?embed=1', 22: 'apostolos.html?embed=1', 23: 'illusionary.html?embed=1', 24: 'lucid.html?embed=1', 25: 'singularity.html?embed=1', 26: 'lunaria.html?embed=1' };
   var hell = { box: document.getElementById('hell'), skip: document.getElementById('hell-skip'), frame: null, ready: false, on: false, timer: 0, done: null };
   function loadHell(src) {
     if (hell.frame && hell.src === src) return;
@@ -550,6 +566,7 @@
   function enhance(next) {         // 강화: +20 · +21 · +22 · +23 은 컷신, +12~+19 는 암전 연출 후 검을 바꾼다
     next = Math.max(0, Math.min(SwordModel.MAX_LEVEL, next));
     if (cine.on || hell.on) return;
+    if (window.Shop) window.Shop.saveLevel(next);           // 결과는 연출이 끝날 때가 아니라 지금 저장한다 (컷신 도중 새로고침 대비)
     if (next < CINE_MIN_LEVEL) { setLevel(next, true); return; }
     var th = theme;
     function swap() { show(th, next, false); }
@@ -564,27 +581,21 @@
   // ------------------------------------------------------------------
   var el = {
     lv: document.getElementById('lv'), name: document.getElementById('name'), desc: document.getElementById('desc'),
-    pips: document.getElementById('pips'), pips2: document.getElementById('pips2'), tier: document.getElementById('tier'),
-    up: document.getElementById('btn-up'), down: document.getElementById('btn-down'),
+    tier: document.getElementById('tier'),
+    up: document.getElementById('btn-up'), down: document.getElementById('btn-down'), test26: document.getElementById('btn-test26'), guard: document.getElementById('btn-guard'),
     rot: document.getElementById('btn-rot'), exp: document.getElementById('btn-exp'), flash: document.getElementById('flash')
   };
-  var pipEls = [];
-  for (var i = 0; i <= SwordModel.MAX_LEVEL; i++) (function (i) {
-    var b = document.createElement('button');
-    b.className = i > 10 ? 'pip hi' : 'pip'; b.textContent = '+' + i;
-    b.addEventListener('click', function () { if (i < level && !busy) setLevel(i, false); });   // 위 단계로 바로 넘기기는 막는다 (강화 확률만 통과)
-    (i > 10 ? el.pips2 : el.pips).appendChild(b);       // 윗줄: +0~+10, 아랫줄: 초월 +11~+23
-    pipEls.push(b);
-  })(i);
 
   // 강화 확률 — RATES[n] = +(n-1) → +n 성공 확률(%). 실패하면 +0 으로 돌아간다.
-  var RATES = [0, 100, 100, 99, 97, 95, 92, 88, 84, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 2.5, 1];
+  var RATES = [0, 100, 100, 99, 97, 95, 92, 88, 84, 80, 75, 70, 65, 60, 55, 50, 45, 40, 35, 30, 25, 20, 15, 10, 2.5, 1, 0.5];
   el.rates = document.getElementById('rates'); el.hint = document.getElementById('hint');
   el.ratesBtn = document.getElementById('btn-rates'); el.sell = document.getElementById('btn-sell');
   var HINT_DEFAULT = el.hint.textContent;
   // 건틀릿 행운은 확률에 곱한다 (행운 +10% → 확률 ×1.1). 더하면 낮은 확률 구간이 몇 배씩 쉬워져 +24(1억분의 1)가 무너진다.
   function luck() { return window.Shop ? window.Shop.getLuck() : 0; }
-  function rateOf(n) { return RATES[n] === undefined ? 0 : Math.min(100, Math.round(RATES[n] * (1 + luck() / 100) * 100) / 100); }
+  // 모든 행운 배율은 Luck(js/luck.js) 한곳에서 곱해진다. 강화 확률은 반드시 이 함수로만 구한다 (일반 강화 · WARPER · 확률표 · 버튼 표시 공용).
+  window.Luck.set('gauntlet', function () { return 1 + luck() / 100; });
+  function rateOf(n) { return RATES[n] === undefined ? 0 : Math.min(100, Math.round(RATES[n] * window.Luck.mult() * 100) / 100); }
   function renderRates() {
     el.rates.innerHTML = '';
     for (var n = 1; n <= SwordModel.MAX_LEVEL; n++) {
@@ -600,70 +611,93 @@
   //   NEED 가 단계마다 커지는 까닭: 1장으로 늘 막을 수 있으면 판매 코인으로 방지권을 무한히 사서 +24 까지 약 100번 만에 간다.
   //   판매가 SELL 은 +11 부터 '그 단계까지 쓴 방지권 값'보다 낮게 잡아, 높은 단계일수록 판매로 본전을 다 찾지 못한다.
   //   +6 부터 판매가가 방지권 1장 값(1000)을 넘는다 → +5 이하로 파는 건 손해, +6 이상부터 이익.
-  var NEED = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12, 30, 80, 200, 1000, 5000];
-  var SELL = [0, 50, 100, 200, 400, 700, 1500, 2300, 3400, 5000, 7000, 8400, 10000, 12000, 14000, 17000, 20000, 24000, 29000, 35000, 42000, 62000, 160000, 540000, 8800000, 350000000];
+  var NEED = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 8, 12, 30, 80, 200, 1000, 5000, 10000];
+  var SELL = [0, 50, 100, 200, 400, 700, 1500, 2300, 3400, 5000, 7000, 8400, 10000, 12000, 14000, 17000, 20000, 24000, 29000, 35000, 42000, 62000, 160000, 540000, 8800000, 350000000, 1600000000];
   function reward(n) { return n * 10; }
   var busy = false;               // 포션 연출 · WARPER 진행 중에는 강화 · 판매 · 단계 변경을 모두 막는다
-  function idle() { return !busy && !cine.on && !hell.on; }
+  function idle() { return !busy && !pendingUp && !cine.on && !hell.on; }
   function validLevel(lv) { return lv === Math.floor(lv) && lv >= 0 && lv <= SwordModel.MAX_LEVEL; }
   // 강화 1회의 결과 계산 — 화면 · 저장과 분리해 일반 강화와 WARPER 가 같은 규칙을 쓴다.
   //   lv 현재 단계 · tickets 보유 방지권 · sure ABSOLUTE 효과(확률을 무시하고 성공)
-  function resolve(lv, tickets, sure) {
-    var rate = sure ? 100 : rateOf(lv + 1), need = NEED[lv], ok = sure || Math.random() * 100 < rate, kept = !ok && tickets >= need;
-    return { from: lv, to: ok ? lv + 1 : (kept ? lv : 0), ok: ok, kept: kept, rate: rate, gain: reward(lv + 1), need: need, tickets: kept ? need : 0, sure: !!sure };
+  //   소멸의 재 ASH — 이 단계의 검이 소멸하면 나온다. 방지권으로 지키면 나오지 않는다 (지킬지 태울지 고르게 한다)
+  var ASH = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 5, 10, 25, 80, 300, 300, 300, 300];
+  function ashOf(lv) {                       // SOLAR FORGE 를 끼면 30% 더 — 소수점은 확률로 올려 적은 양에서도 평균이 맞는다
+    var a = ASH[lv]; return a && window.Shop && window.Shop.getGauntlet() === 'solar' ? a + Math.floor(a * 0.3 + Math.random()) : a;
+  }
+  function guarding() { return !window.Shop || window.Shop.isGuard(); }
+  //   moon LUNAR EMPRESS 의 상태 { n 센 횟수, sure 남은 확정 횟수 } — 여기서 1회만큼 진행시킨다. 확정이 남아 있으면 ABSOLUTE 보다 먼저 쓴다.
+  var MOON_EVERY = 100, MOON_CHANCE = 0.5, MOON_SURE = 2;
+  function resolve(lv, tickets, sure, moon) {
+    var bless = !!moon && moon.sure > 0, omen = null; if (bless) sure = false;
+    var rate = sure || bless ? 100 : rateOf(lv + 1), need = NEED[lv], ok = sure || bless || Math.random() * 100 < rate;
+    if (moon) {
+      if (bless) moon.sure--;
+      if (++moon.n >= MOON_EVERY) { moon.n = 0; omen = Math.random() < MOON_CHANCE ? 'yes' : 'no'; if (omen === 'yes') moon.sure = MOON_SURE; }
+    }
+    var back = !ok && !!window.Shop && window.Shop.getGauntlet() === 'chrono' && Math.random() < 0.1;      // CHRONO ARBITER: 실패를 되감아 단계를 지키고 방지권도 쓰지 않는다
+    var kept = !ok && !back && guarding() && tickets >= need;
+    return { from: lv, to: ok ? lv + 1 : (kept || back ? lv : 0), ok: ok, kept: kept, back: back, bless: bless, omen: omen, rate: rate, gain: reward(lv + 1), need: need, tickets: kept ? need : 0, ash: ok || kept || back ? 0 : ashOf(lv), sure: !!sure };
   }
   function dropText(drops) {
     return drops && drops.length ? ' · 포션 획득: ' + drops.map(function (id) { return Shop.potion(id).name; }).join(', ') : '';
   }
   function tryEnhance() {
     if (level >= SwordModel.MAX_LEVEL || !idle()) return;
-    var r = resolve(level, Shop.getTickets(), Shop.isArmed());
-    var drops = Shop.settle({ coins: r.gain, tickets: r.tickets, absolute: r.sure, attempts: 1 });      // 코인 · 방지권 · ABSOLUTE 소모를 한 번에 반영
+    var moon = Shop.getMoon(), r = resolve(level, Shop.getTickets(), Shop.isArmed(), moon);
+    var drops = Shop.settle({ coins: r.gain, tickets: r.tickets, ash: r.ash, absolute: r.sure, attempts: 1, moon: moon });      // 코인 · 방지권 · ABSOLUTE 소모를 한 번에 반영
     if (!drops) return;
+    if (drops.length && window.GauntletForge && Shop.getGauntlet() === 'mono') window.GauntletForge.pulse();      // 가면이 열려 ○ 로 답한다
     var tail = ' · +' + r.gain + ' 코인' + dropText(drops);
+    if (r.omen) { tail += r.omen === 'yes' ? ' · 만월! 다음 ' + MOON_SURE + '번의 강화가 반드시 성공합니다' : ' · 만월이 축복 없이 기울었습니다'; if (window.GauntletForge) window.GauntletForge.pulse(r.omen); }
     if (r.ok) {
-      say(r.sure ? 'ABSOLUTE — 반드시 성공!' + tail : '강화 성공! +' + r.gain + ' 코인 (확률 ' + r.rate + '%)' + dropText(drops), 'ok');
+      say((r.sure ? 'ABSOLUTE — 반드시 성공!' : r.bless ? '월화의 축복 — 반드시 성공!' : '강화 성공! (확률 ' + r.rate + '%)') + tail, 'ok');
       if (r.sure && window.Potions) window.Potions.absoluteHit();
       enhance(r.to);
     }
+    else if (r.back) { say('되감기! 실패가 없던 일이 되었습니다 (+' + r.from + ' 유지 · 방지권 소모 없음)' + tail, 'ok'); state.pop = 0.6; if (window.GauntletForge) window.GauntletForge.pulse(); }
     else if (r.kept) { say('강화 실패! 방지권 ' + r.need + '장으로 소멸을 막았습니다 (남은 ' + Shop.getTickets() + '장)' + tail, 'ok'); state.pop = 0.4; }
     else {
-      var short = Shop.getTickets() > 0 ? ' (방지권 ' + r.need + '장 필요 · 보유 ' + Shop.getTickets() + '장)' : '';
+      var short = r.ash ? ' · 소멸의 재 +' + r.ash : guarding() && Shop.getTickets() > 0 ? ' (방지권 ' + r.need + '장 필요 · 보유 ' + Shop.getTickets() + '장)' : '';
       say('강화 실패… 검이 소멸했습니다' + short + tail, 'fail'); setLevel(0, true);
     }
   }
   // 검을 팔면 코인과 함께 원석 GEMS[n] 을 받는다 (건틀릿 제작 재료). +6 부터 나오고, 높은 단계로 팔수록 시도 1회당 원석이 많다.
-  var GEMS = [0, 0, 0, 0, 0, 0, 9, 14, 19, 26, 34, 44, 57, 74, 96, 120, 160, 210, 270, 350, 520, 1900, 6600, 27000, 470000, 20000000];
+  var GEMS = [0, 0, 0, 0, 0, 0, 9, 14, 19, 26, 34, 44, 57, 74, 96, 120, 160, 210, 270, 350, 520, 1900, 6600, 27000, 470000, 20000000, 90000000];
+  function gemsOf(lv) { return Math.round(GEMS[lv] * (window.Shop && window.Shop.getGauntlet() === 'abyss' ? 1.1 : 1)); }      // ABYSS LEVIATHAN 을 끼면 원석 +10%
   var selling = false;            // 판매 후 검이 +0 으로 바뀔 때까지 다시 팔 수 없다 (코인 · 원석 중복 지급 방지)
   function sellSword() {
     if (selling || level < 1 || !idle()) return;
-    var price = SELL[level], gems = GEMS[level];
+    var price = SELL[level], gems = gemsOf(level);
     selling = true;
     Shop.addCoins(price); Shop.addGems(gems);
     say('+' + level + ' 검 판매 · ' + price.toLocaleString('ko-KR') + ' 코인' + (gems ? ' · 원석 ' + gems.toLocaleString('ko-KR') : ''), 'ok');
     setLevel(0, true);
   }
 
+  // 제단에 바치기 (gauntlet-ui.js 가 부른다): 지금 검을 소모하고 건틀릿의 제물 수를 하나 올린다
+  function offerSword(id) {
+    if (selling || level < 1 || !idle() || !Shop.addOffer(id, level)) return false;
+    selling = true; say('+' + level + ' 검을 제단에 바쳤습니다', 'ok'); setLevel(0, true); return true;
+  }
+
   function renderUI() {
     var c = SwordModel.getConfig(theme, level);
-    el.lv.textContent = '+' + level;
+    el.lv.textContent = '+' + c.level;
     el.name.textContent = c.name;
     el.desc.textContent = c.desc;
     el.tier.textContent = c.tier;
-    el.tier.className = level >= 20 ? 'myth' : (level > 10 ? 'hi' : '');
-    pipEls.forEach(function (p, i) {
-      p.classList.toggle('on', i <= level); p.classList.toggle('cur', i === level);
-      p.title = SwordModel.getConfig(theme, i).name;
-    });
-    var armed = !!(window.Shop && window.Shop.isArmed());
+    el.tier.className = c.level >= 20 ? 'myth' : (level > 10 ? 'hi' : '');
+    var moon = window.Shop && window.Shop.getMoon(), bless = moon ? moon.sure : 0, armed = !!(window.Shop && window.Shop.isArmed()) || bless > 0;
     el.up.disabled = busy || level >= SwordModel.MAX_LEVEL;
     el.up.classList.toggle('sure', armed && level < SwordModel.MAX_LEVEL);
-    el.up.textContent = level >= SwordModel.MAX_LEVEL ? '최대 강화' : (armed ? '강화하기 (100% · ABSOLUTE)'
-      : '강화하기 (' + rateOf(level + 1) + '%)' + (level >= 10 ? ' · 방지 ' + NEED[level] + '장' : ''));
+    el.up.textContent = level >= SwordModel.MAX_LEVEL ? '최대 강화' : (armed ? '강화하기 (100% · ' + (bless ? '월화의 축복 ' + bless + '회' : 'ABSOLUTE') + ')'
+      : '강화하기 (' + rateOf(level + 1) + '%)' + (level >= 10 && guarding() ? ' · 방지 ' + NEED[level] + '장' : ''));
+    el.guard.textContent = guarding() ? '방지권 켬' : '방지권 끔'; el.guard.classList.toggle('active', guarding()); el.guard.disabled = busy;
     renderRates();
     if (level < 1) selling = false;
     el.sell.disabled = busy || level < 1;
-    el.sell.textContent = level < 1 ? '검 판매' : '검 판매 (' + SELL[level].toLocaleString('ko-KR') + (GEMS[level] ? ' · 원석 ' + GEMS[level].toLocaleString('ko-KR') : '') + ')';
+    el.sell.textContent = level < 1 ? '검 판매' : '검 판매 (' + SELL[level].toLocaleString('ko-KR') + (GEMS[level] ? ' · 원석 ' + gemsOf(level).toLocaleString('ko-KR') : '') + ')';
+    el.test26.disabled = busy || level >= LUNARIA.LEVEL;
     el.down.disabled = busy || level <= 0;
     el.rot.classList.toggle('active', state.autoRotate);
     el.exp.classList.toggle('active', state.explode);
@@ -672,8 +706,11 @@
     el.flash.classList.remove('go'); void el.flash.offsetWidth; el.flash.classList.add('go');
   }
   el.up.addEventListener('click', tryEnhance);
+  // 테스트용: 확률 · 코인 · 방지권을 거치지 않고 바로 +26 으로 (컷신은 재생된다). 정식 공개 전에 이 버튼을 뺀다.
+  el.test26.addEventListener('click', function () { if (idle() && level < LUNARIA.LEVEL) { say('테스트 · 바로 +26'); enhance(LUNARIA.LEVEL); } });
   el.sell.addEventListener('click', sellSword);
-  el.down.addEventListener('click', function () { if (busy) return; setLevel(level - 1, false); say(HINT_DEFAULT); });
+  el.guard.addEventListener('click', function () { if (!idle()) return; Shop.setGuard(!Shop.isGuard()); renderUI(); say(Shop.isGuard() ? '방지권 켬 · 실패해도 방지권으로 검을 지킵니다' : '방지권 끔 · 실패하면 소멸합니다 (+16 이상은 소멸의 재 획득)'); });
+  el.down.addEventListener('click', function () { if (busy || pendingUp) return; setLevel(level - 1, false); say(HINT_DEFAULT); });
   el.ratesBtn.addEventListener('click', function () { el.rates.hidden = !el.rates.hidden; el.ratesBtn.classList.toggle('active', !el.rates.hidden); });
   el.rot.addEventListener('click', function () { state.autoRotate = !state.autoRotate; renderUI(); });
   el.exp.addEventListener('click', function () { state.explode = !state.explode; renderUI(); });
@@ -701,6 +738,7 @@
       camera.aspect = w / h; camera.updateProjectionMatrix();
     }
   }
+  var world = { renderer: renderer, plains: plains, hemi: hemi, key: key, groundY: GROUND_Y, after: null };      // 바이옴(js/biome)이 배경을 바꿀 때 쓴다. after: 장면을 그린 뒤의 화면 효과
   var clock = new THREE.Clock(), frameHooks = [];
   function frame() {
     var raw = clock.getDelta(), dt = Math.min(raw, 0.05), t = clock.elapsedTime;
@@ -719,7 +757,7 @@
     cineFrame();
     updateLook(t, dt);
     if (PERF.low && (frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
-    if (!(hell.on && hell.ready) && !state.hold) renderer.render(scene, camera);    // 컷신 중 · 화면을 가리는 창이 떠 있을 때는 뷰어를 그리지 않는다
+    if (!(hell.on && hell.ready) && !state.hold) { renderer.render(scene, camera); if (world.after) world.after(t); }    // 컷신 중 · 화면을 가리는 창이 떠 있을 때는 뷰어를 그리지 않는다
     requestAnimationFrame(frame);
   }
 
@@ -727,8 +765,8 @@
   window.SwordViewer = {
     setLevel: setLevel, setTheme: setTheme, show: show, enhance: enhance, refresh: renderUI,
     getLevel: function () { return level; }, getTheme: function () { return theme; },
-    state: state, holder: holder, source: SWORD_SOURCE,
-    scene: scene, camera: camera, onFrame: function (fn) { frameHooks.push(fn); },
+    offer: offerSword, idle: idle, state: state, holder: holder, source: SWORD_SOURCE, rates: RATES,
+    scene: scene, camera: camera, world: world, covered: function () { return hell.on || !!state.hold; }, onFrame: function (fn) { frameHooks.push(fn); },
     // 포션(potion.js) 연동 — 잠금 · 강화 계산 · 단계 올리기. 단계는 절대 낮추지 않는다.
     potion: {
       max: SwordModel.MAX_LEVEL, idle: idle, validLevel: validLevel, resolve: resolve, say: say,

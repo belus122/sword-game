@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>+26 — LUNARIA</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #f0ecff; overflow: hidden; font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif; }
+  #lu { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #title { position: fixed; left: 0; right: 0; bottom: 8vh; z-index: 3; text-align: center; pointer-events: none; opacity: 0; font-family: "Castellar", "Cinzel", "Trajan Pro", "Palatino Linotype", "Book Antiqua", Georgia, serif; color: #f4f1ff; text-shadow: 0 0 24px rgba(150, 120, 255, 0.75), 0 2px 10px rgba(5, 2, 24, 0.8); }
+  #title b { display: block; font-weight: 400; font-size: clamp(30px, 5.4vw, 92px); letter-spacing: 0.24em; text-indent: 0.24em; line-height: 1.1; }
+  #title span { display: block; margin-top: 0.9em; font-family: "Palatino Linotype", Georgia, serif; font-size: clamp(10px, 1.35vw, 23px); letter-spacing: 0.34em; text-indent: 0.34em; color: #d9d0ff; }
+  .overlay { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; padding: 24px; background: radial-gradient(circle at 50% 42%, #2a1a6a 0%, #0d0830 38%, #04020f 78%); }
+  #end { display: none; background: transparent; justify-content: flex-end; padding-bottom: 12vh; }
+  h1 { margin: 0; font: 400 clamp(28px, 6vw, 84px)/1.15 "Palatino Linotype", Georgia, serif; letter-spacing: 0.3em; text-indent: 0.3em; }
+  h1 small { display: block; margin-top: 1.4em; font-size: 0.2em; letter-spacing: 0.4em; text-indent: 0.4em; color: #c3b6f5; }
+  button, a.btn { height: 44px; padding: 0 30px; border: 1px solid rgba(195, 180, 255, 0.45); border-radius: 22px; background: rgba(140, 110, 255, 0.14); color: #f4f0ff; font: inherit; font-size: 15px; letter-spacing: 0.2em; text-indent: 0.2em; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  button:hover:not(:disabled), a.btn:hover { background: rgba(140, 110, 255, 0.34); border-color: #fff; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; } .hint { font-size: 13px; color: #a79ccf; }
+  #skip { display: none; position: fixed; right: 16px; top: 2.5vh; z-index: 4; height: 34px; padding: 0 14px; font-size: 12px; letter-spacing: 0.05em; text-indent: 0; }
+  #err { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #000; color: #a79ccf; }
+  #dbg { position: fixed; left: 8px; top: 8px; z-index: 8; font: 11px/1.4 ui-monospace, Consolas, monospace; color: #cbd; pointer-events: none; }
+  .embed .overlay, .embed #skip { display: none !important; }
+</style>
+</head>
+<body>
+  <canvas id="lu"></canvas>
+  <div id="title"><b>LUNARIA</b><span>THE FLOWER OF THE ETERNAL MOON</span></div>
+  <div id="dbg"></div>
+  <button id="skip" type="button">건너뛰기 (Esc)</button>
+  <div id="gate" class="overlay"><h1>LUNARIA<small>THE FLOWER OF THE ETERNAL MOON</small></h1><button id="start" type="button" disabled>불러오는 중…</button><div class="hint">1분 40초 · 소리가 납니다 · Esc: 건너뛰기</div></div>
+  <div id="end" class="overlay"><div class="row"><button id="replay" type="button">다시 보기</button><a class="btn" href="index.html">강화검 뷰어로</a></div></div>
+  <div id="err">Three.js 를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침하세요.</div>
+
+  <!-- Three.js 전역 빌드 (뷰어 · 다른 컷신과 같은 버전) + 후처리 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/CopyShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/EffectComposer.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/RenderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/ShaderPass.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+  <script>if (!window.THREE || !THREE.UnrealBloomPass || !THREE.GLTFLoader) document.getElementById('err').style.display = 'flex';</script>
+  <script src="js/perf.js"></script>              <!-- 기기 성능 판단 (모바일 화질) -->
+  <script src="js/lunaria/lu-data.js"></script>   <!-- 검의 재질 (뷰어와 같은 파일) -->
+  <script src="js/lunaria/lu-cut-data.js"></script>  <!-- 정원 · 검 조각 · 타임라인 (Blender 에서 내보냄) -->
+  <script src="js/lunaria/lu-cut.js"></script>
+</body>
+</html>

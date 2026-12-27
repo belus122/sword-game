@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>NIVALIS — THE ETERNAL FROST</title>
+<style>
+  :root { --ink: #f4f9ff; --mute: #9db4cb; --ice: #6fd6ff; --pale: #bfeaf2; --gold: #ffd98a; --panel: rgba(7, 18, 31, 0.95); --line: rgba(191, 234, 242, 0.22);
+    --font: "Pretendard", "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; --tech: Bahnschrift, "DIN Alternate", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif; }
+  * { box-sizing: border-box; word-break: keep-all; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050c1a; color: var(--ink); font-family: var(--font); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #sky, #dragon, #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #stage { touch-action: none; }
+  body.dragon .top { top: 14px; } body.dragon .top h1 { font-size: 24px; } body.dragon .top p { display: inline-block; margin: 7px 12px 0 0; font-size: 12px; } body.dragon .pips { display: inline-flex; margin: 0; gap: 10px; } body.dragon .pips i { width: 7px; height: 7px; }
+  body.dragon #drop { top: 25%; } body.dragon #banner { top: 62%; padding: 26px 18px; background: radial-gradient(closest-side, rgba(4, 14, 28, 0.78), rgba(4, 14, 28, 0)); }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--ice); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* 전투 화면 */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s; }
+  body.fight #hud { opacity: 1; }
+  .top { position: absolute; left: 0; right: 0; top: max(4.5vh, 20px); text-align: center; padding: 0 70px; }
+  .top h1 { margin: 0; font: 300 clamp(24px, 4.4vw, 46px)/1 var(--tech); letter-spacing: 0.42em; text-indent: 0.42em; text-shadow: 0 0 26px rgba(111, 214, 255, 0.55); }
+  .top p { margin: 10px 0 0; font: 400 clamp(12px, 1.5vw, 15px)/1.3 var(--tech); letter-spacing: 0.2em; color: var(--pale); }
+  .pips { display: flex; justify-content: center; gap: 12px; margin-top: 12px; }
+  .pips i { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid rgba(191, 234, 242, 0.55); }
+  .pips i.on { background: var(--ice); box-shadow: 0 0 10px var(--ice); border-color: #fff; }
+  .pips i.done { background: rgba(191, 234, 242, 0.35); }
+  #timer { position: absolute; left: 50%; bottom: max(3.4vh, 18px); transform: translateX(-50%); font: 300 34px/1 var(--tech); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; transition: font-size 0.3s; text-shadow: 0 1px 6px #04101f, 0 0 14px #04101f; }
+  #timer.low { font-size: 46px; font-weight: 600; text-shadow: 0 0 20px rgba(255, 255, 255, 0.8), 0 1px 8px #04101f; }
+  #mine { position: absolute; left: max(20px, env(safe-area-inset-left)); bottom: max(3.4vh, 18px); font: 400 13px/1.45 var(--tech); color: #c9dbea; text-shadow: 0 1px 6px #04101f, 0 0 14px #04101f; }
+  #mine b { display: block; font-size: 24px; line-height: 1.1; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+  #burst { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(3vh, 16px); width: 92px; height: 92px; border: 0; padding: 0; border-radius: 50%; pointer-events: auto; touch-action: manipulation;
+    background: conic-gradient(#ffb25c calc(var(--g, 0) * 1%), rgba(255, 255, 255, 0.12) 0); color: var(--mute); transition: transform 0.15s; }
+  #burst::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: #0a1626; }
+  #burst span { position: relative; display: block; font: 600 17px/1.2 var(--tech); }
+  #burst small { position: relative; display: block; font: 400 12px/1.2 var(--tech); font-variant-numeric: tabular-nums; }
+  #burst.full { color: #fff; box-shadow: 0 0 34px rgba(255, 150, 60, 0.75); }
+  #burst.full::before { background: radial-gradient(circle at 50% 35%, #ff9a3c, #a62c08); }
+  #burst:active { transform: scale(0.94); }
+  .tools { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
+  .tools button { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--line); background: rgba(7, 18, 31, 0.6); padding: 0; display: grid; place-items: center; }
+  .tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #banner { position: absolute; left: 0; right: 0; top: 60%; text-align: center; opacity: 0; transition: opacity 0.45s; padding: 0 18px; }
+  #banner.on { opacity: 1; }
+  #banner b { display: block; font: 300 clamp(24px, 4.6vw, 50px)/1.15 var(--tech); letter-spacing: 0.16em; text-shadow: 0 0 30px rgba(111, 214, 255, 0.9), 0 2px 12px rgba(0, 10, 25, 0.8); }
+  #banner span { display: block; margin-top: 10px; font-size: clamp(14px, 1.8vw, 18px); color: var(--pale); text-shadow: 0 1px 8px rgba(0, 10, 25, 0.9); }
+
+  /* 준비 · 일시정지 · 결과 */
+  .sheet { position: fixed; inset: 0; display: grid; place-items: center; overflow: auto; padding: 20px 16px; background: rgba(3, 9, 20, 0.45); }
+  .card { width: min(760px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 28px; }
+  .card h2 { margin: 0; font: 300 clamp(26px, 5vw, 42px)/1.1 var(--tech); letter-spacing: 0.24em; }
+  .card .sub { margin: 8px 0 0; color: var(--mute); font-size: 14px; letter-spacing: 0.08em; }
+  .sword { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin: 22px 0 14px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .sword b { font-size: 17px; } .sword span { color: var(--mute); font-size: 14px; white-space: nowrap; } .sword em { font: 500 22px/1 var(--tech); color: var(--ink); margin-left: 6px; }
+  .tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .tier { text-align: left; padding: 14px; border-radius: 10px; border: 1px solid var(--line); background: rgba(191, 234, 242, 0.05); min-height: 48px; }
+  .tier b { display: block; font-size: 18px; } .tier span { display: block; margin-top: 6px; font-size: 13px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .tier strong { display: block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--pale); }
+  .tier[aria-pressed="true"] { border-color: var(--ice); background: rgba(111, 214, 255, 0.16); }
+  .how { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 14px; line-height: 1.5; color: #d3e2ef; }
+  .how b { color: #fff; } .how .g { color: var(--gold); } .how .i { color: var(--ice); } .how .f { color: #ffb25c; }
+  .acts { display: flex; gap: 10px; margin-top: 22px; }
+  .acts button { flex: 1; min-height: 50px; border-radius: 10px; border: 1px solid var(--line); background: rgba(191, 234, 242, 0.08); font-weight: 600; font-size: 16px; }
+  .acts .go { flex: 2; background: #d9f4ff; border-color: #fff; color: #06182b; }
+  .note { margin: 12px 0 0; font-size: 12.5px; color: var(--mute); }
+  .res-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  #res-rank { font: 500 24px/1 var(--tech); white-space: nowrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; margin-top: 22px; }
+  .grid2 h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--mute); }
+  .rowx { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 14px; border-bottom: 1px solid rgba(191, 234, 242, 0.1); font-variant-numeric: tabular-nums; }
+  .rowx i { position: absolute; left: 0; bottom: -1px; height: 2px; background: var(--ice); }
+  /* 재료 · 보상 */
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+  .bag { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; font: 500 15px/1 var(--tech); font-variant-numeric: tabular-nums; }
+  .bag span { display: inline-flex; align-items: center; gap: 5px; } .ic { width: 20px; height: 20px; flex: none; }
+  .tabs { display: flex; gap: 4px; margin-top: 18px; border-bottom: 1px solid var(--line); }
+  .tabs button { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--mute); font-size: 15px; font-weight: 600; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--ice); }
+  .tabs + div .sword, .sword { border-top: 0; margin-top: 4px; }
+  .tier em { display: block; margin-top: 6px; font-style: normal; font-size: 12.5px; line-height: 1.45; color: #d3e2ef; } .tier.lock b, .tier.lock span { opacity: 0.55; }
+  .work { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+  .work h3 { margin: 0; font-size: 17px; } .work p { margin: 5px 0 0; font-size: 13.5px; line-height: 1.5; color: #c9dbea; }
+  .work button { flex: none; min-width: 124px; min-height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid #fff; background: #d9f4ff; color: #06182b; font-weight: 600; }
+  .work button.sure { background: var(--gold); border-color: var(--gold); }
+  button:disabled { opacity: 0.42; cursor: default; }
+  .need { display: flex; flex-wrap: wrap; gap: 5px 14px; margin-top: 9px; font: 500 14px/1 var(--tech); font-variant-numeric: tabular-nums; } .need span { display: inline-flex; align-items: center; gap: 5px; } .need .lack { color: #ffb7a0; }
+  .steps { display: flex; gap: 4px; margin-top: 10px; } .steps i { flex: 1; max-width: 26px; height: 7px; background: rgba(191, 234, 242, 0.16); clip-path: polygon(3px 0, 100% 0, calc(100% - 3px) 100%, 0 100%); } .steps i.on { background: var(--ice); }
+  .rec td, .rec th { padding: 9px 6px; text-align: right; font-size: 14px; border-bottom: 1px solid rgba(191, 234, 242, 0.12); font-variant-numeric: tabular-nums; } .rec th { color: var(--mute); font-weight: 500; font-size: 13px; } .rec td:first-child, .rec th:first-child { text-align: left; padding-left: 0; } .rec { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .ach { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; } .ach li { font-size: 14px; line-height: 1.45; color: var(--mute); } .ach li b { display: block; color: inherit; } .ach li.on b { color: var(--gold); } .ach li.on { color: #d3e2ef; }
+  #title-tag.won { color: var(--gold); }
+  .bag small { font: 400 12px/1 var(--font); color: var(--mute); }
+  #loot { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 20px; }
+  #loot div { display: flex; align-items: center; gap: 9px; padding: 10px 11px; border-radius: 9px; background: rgba(191, 234, 242, 0.08); font-size: 14px; line-height: 1.25; opacity: 0; transform: translateY(10px); transition: opacity 0.35s, transform 0.35s; }
+  #loot div.on { opacity: 1; transform: none; } #loot .ic { width: 28px; height: 28px; } #loot b { display: block; font: 600 17px/1.15 var(--tech); } #loot small { font-size: 12px; color: var(--mute); }
+  #loot .rare { grid-column: 1 / -1; background: linear-gradient(90deg, rgba(111, 214, 255, 0.4), rgba(111, 214, 255, 0.08)); padding: 14px; } #loot .rare .ic { width: 46px; height: 46px; } #loot .rare b { font-size: 21px; }
+  #loot .gold { background: rgba(255, 217, 138, 0.14); } #loot .gold b { font-family: var(--font); font-size: 15px; color: var(--gold); }
+  details { margin-top: 18px; } summary { cursor: pointer; font-size: 14px; color: var(--mute); min-height: 32px; } details .grid2 { margin-top: 10px; }
+  #drop { position: absolute; left: 0; right: 0; top: calc(40% + 78px); display: flex; justify-content: center; align-items: center; gap: 8px; font: 600 21px/1 var(--tech); opacity: 0; transition: opacity 0.4s; text-shadow: 0 1px 8px #04101f; } #drop.on { opacity: 1; } #drop .ic { width: 26px; height: 26px; }
+  /* 1인칭 전장 */
+  .two { display: none; } body.d3 .two { display: grid; } body.d3 .one { display: none; } #stick, #t-atk, #t-jump { display: none; pointer-events: auto; touch-action: none; }
+  .keys { gap: 8px 22px; grid-template-columns: 1fr 1fr; } .keys li { min-width: 0; } .keys kbd { display: inline-block; min-width: 26px; padding: 1px 7px; margin-right: 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: rgba(191, 234, 242, 0.10); font: 600 12.5px/1.6 var(--tech); text-align: center; color: #fff; }
+  .keys .wide { grid-column: 1 / -1; } .for-touch { display: none; } body.touch .for-touch { display: list-item; } body.touch .for-pc { display: none; }
+  body.touch.d3 #stick { display: block; position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(8, 22, 38, 0.38); border: 2px solid rgba(217, 244, 255, 0.42); }
+  #stick i { position: absolute; left: 36px; top: 36px; width: 52px; height: 52px; border-radius: 50%; background: rgba(217, 244, 255, 0.72); }
+  body.touch.d3 #t-atk, body.touch.d3 #t-jump { display: grid; place-items: center; position: absolute; border-radius: 50%; padding: 0; border: 2px solid rgba(217, 244, 255, 0.5); background: rgba(8, 22, 38, 0.5); color: #fff; } #t-atk svg, #t-jump svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  body.touch.d3 #t-atk { right: 24px; bottom: 34px; width: 104px; height: 104px; } body.touch.d3 #t-jump { right: 138px; bottom: 26px; width: 66px; height: 66px; } body.touch.d3 #burst { right: 34px; bottom: 154px; width: 80px; height: 80px; } #t-atk:active, #t-jump:active { background: rgba(111, 214, 255, 0.5); }
+  body.touch.d3 #mine { left: 20px; bottom: auto; top: 130px; } body.touch.d3 #timer { bottom: auto; top: 130px; } body.d3 .top { text-shadow: 0 1px 8px rgba(3, 14, 30, 0.8); } body.d3 #hud { text-shadow: 0 1px 8px rgba(3, 14, 30, 0.8); }
+  body.d3 .top p { text-shadow: 0 1px 6px #04101f, 0 0 12px #04101f; } body.d3 .sheet#s-ready { background: rgba(3, 9, 20, 0.25); } #s-pause label { display: block; margin-top: 20px; font-size: 14px; color: var(--mute); } #s-pause input { display: block; width: 100%; height: 32px; accent-color: #6fd6ff; }
+  @media (max-height: 480px) { body.touch.d3 #stick { width: 112px; height: 112px; bottom: 18px; } #stick i { left: 28px; top: 28px; } body.touch.d3 #t-atk { width: 86px; height: 86px; bottom: 18px; } body.touch.d3 #t-jump { right: 120px; bottom: 14px; width: 58px; height: 58px; } body.touch.d3 #burst { width: 66px; height: 66px; bottom: 112px; } body.touch.d3 #mine, body.touch.d3 #timer { top: 96px; } }
+  @media (max-width: 620px) {
+    .keys { grid-template-columns: 1fr; } body.touch.d3 #mine, body.touch.d3 #timer { top: 172px; }
+    #t-war .acts { position: sticky; bottom: -20px; margin: 16px -16px 0; padding: 12px 16px; background: #07121f; border-top: 1px solid var(--line); } #t-war .acts button { font-size: 15px; }
+    .head { flex-direction: column; } .bag { justify-content: flex-start; } .tabs button { flex: 1; padding: 0 6px; } .tier em { grid-column: 1 / -1; } .work { gap: 12px; } .work button { min-width: 92px; padding: 0 10px; } .ach { grid-template-columns: 1fr; } #loot { grid-template-columns: 1fr 1fr; } .rec td, .rec th { padding: 8px 3px; font-size: 13px; }
+    .card { padding: 20px 16px; } .tiers { grid-template-columns: 1fr; gap: 8px; } .tier { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; padding: 11px 13px; }
+    .tier span { margin: 0; text-align: right; } .tier strong { grid-column: 1 / -1; margin-top: 4px; } .sword { flex-direction: column; gap: 8px; margin: 16px 0 12px; } .grid2 { grid-template-columns: 1fr; gap: 16px; }
+    .top { padding: 0 60px; } #timer { font-size: 28px; } #timer.low { font-size: 36px; } #mine b { font-size: 19px; } #burst { width: 84px; height: 84px; }
+  }
+  @media (max-height: 480px) { .top { top: 10px; } .pips { margin-top: 6px; } .top p { margin-top: 5px; } #banner { top: 62%; } }
+</style>
+</head>
+<body>
+  <canvas id="sky"></canvas>      <!-- 뒤: 하늘 · 산맥 -->
+  <canvas id="dragon"></canvas>   <!-- 가운데: 1인칭 3D 전장 (WebGL) -->
+  <canvas id="stage"></canvas>    <!-- 앞: HP 막대 · 십자선 · 피해 숫자 · 입력 -->
+  <div id="hud">
+    <div class="top"><h1>NIVALIS</h1><p id="ph-name"></p><div class="pips"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div id="banner" role="status"><b></b><span></span></div>
+    <div id="drop"></div>
+    <div id="mine">내 피해<b>0</b></div>
+    <div id="timer">3:00</div>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <button id="t-atk" type="button" aria-label="공격"><svg viewBox="0 0 24 24"><path d="M20 3l-1 5L9.5 17.5l-3-3L16 5zM8 14l-3.5 3.5M5 13l6 6M5.5 18.5L3 21"/></svg></button>
+    <button id="t-jump" type="button" aria-label="점프"><svg viewBox="0 0 24 24"><path d="M5 14l7-7 7 7M5 20l7-7 7 7"/></svg></button>
+    <button id="burst" type="button"><span>해방</span><small>0%</small></button>
+    <div class="tools">
+      <button id="b-pause" type="button" aria-label="일시정지"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+      <button id="b-mute" type="button" aria-label="소리 끄기"></button>
+    </div>
+  </div>
+
+  <div class="sheet" id="s-ready"><div class="card">
+    <div class="head"><div><h2>NIVALIS</h2><p class="sub" id="title-tag">THE ETERNAL FROST · 영원의 겨울</p></div><div class="bag" id="r-bag"></div></div>
+    <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="war">전투</button><button type="button" role="tab" data-tab="forge">담금질 · 제작</button><button type="button" role="tab" data-tab="log">기록</button></div>
+    <div id="t-war">
+    <div class="sword"><b id="r-sword">검을 불러오는 중…</b><span>공격력<em id="r-atk">-</em> &nbsp; 치명타<em id="r-crit">-</em></span></div>
+    <div class="tiers" id="r-tiers"></div>
+    <ul class="how keys two">
+      <li class="for-pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>이동</li><li class="for-pc"><kbd>마우스</kbd>둘러보기</li>
+      <li class="for-pc"><kbd>왼쪽 클릭</kbd>누르고 있으면 계속 공격</li><li class="for-pc"><kbd>F</kbd><kbd>오른쪽 클릭</kbd>해방 12배</li>
+      <li class="for-pc"><kbd>Shift</kbd>달리기</li><li class="for-pc"><kbd>Space</kbd>점프</li>
+      <li class="for-touch">왼쪽 스틱으로 이동, 끝까지 밀면 달립니다.</li><li class="for-touch">빈 곳을 끌어 둘러보고, 오른쪽 버튼으로 공격합니다.</li>
+      <li class="wide"><b class="g">금빛 약점</b>을 베면 4배 피해를 줍니다. <b class="i">푸른 구역</b>이 차오르면 벗어나거나, 용에게 뜬 얼음 문양을 베어 끊으세요. 맞으면 얼어붙습니다.</li>
+    </ul>
+    <ul class="how one">
+      <li><b>화면을 누르고 있으면</b> 계속 공격합니다. <span id="r-key">(스페이스바도 됩니다)</span></li>
+      <li><b class="g">금빛 약점</b>이 뜨면 눌러서 4배 피해를 줍니다.</li>
+      <li><b class="i">얼음 문양</b>은 닫히기 전에 눌러 깨세요. 놓치면 잠시 얼어붙습니다.</li>
+      <li><b class="f">해방</b>이 가득 차면 눌러서 12배 피해를 줍니다.</li>
+    </ul>
+    <div class="acts"><button type="button" class="b-exit">돌아가기</button><button type="button" id="b-train">연습</button><button type="button" class="go" id="b-start">도전하기</button></div>
+    <p class="note" id="r-note"></p>
+    </div>
+    <div id="t-forge" hidden></div>
+    <div id="t-log" hidden></div>
+  </div></div>
+
+  <div class="sheet" id="s-pause" hidden><div class="card" style="width:min(420px,100%)">
+    <h2>멈춤</h2><p class="sub" id="p-note"></p><label>시점 감도<input type="range" id="sens" min="0.3" max="2.5" step="0.1"></label>
+    <div class="acts"><button type="button" id="b-quit">포기하기</button><button type="button" class="go" id="b-resume">계속하기</button></div>
+  </div></div>
+
+  <div class="sheet" id="s-result" hidden><div class="card">
+    <div class="res-top"><div><h2 id="res-title"></h2><p class="sub" id="res-sub"></p></div><div id="res-rank"></div></div>
+    <div id="loot"></div>
+    <details><summary>자세한 기록</summary><div class="grid2"><div><h3>종류별 피해</h3><div id="res-kind"></div></div><div><h3>페이즈별 피해</h3><div id="res-phase"></div></div></div>
+    <p class="note" id="res-note"></p></details>
+    <div class="acts"><button type="button" class="b-exit">돌아가기</button><button type="button" id="b-tier">난이도</button><button type="button" class="go" id="b-again">다시 도전</button></div>
+  </div></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="js/perf.js"></script>
+  <script src="js/nivalis/nv-rules.js"></script>   <!-- 규칙 (화면과 무관한 계산) -->
+  <script src="js/nivalis/nv-audio.js"></script>   <!-- 합성 효과음 -->
+  <script src="js/radiance/ar-sword.js"></script>
+  <script src="js/apostolos/ap-sword.js"></script>
+  <script src="js/illusionary/il-sword.js"></script>
+  <script src="js/lucid/ld-sword.js"></script>
+  <script src="js/singularity/sg-sword.js"></script>
+  <script src="js/sword-model.js"></script>        <!-- 강화 화면과 같은 검 모델 (손에 쥐여 준다) -->
+  <script src="js/lunaria/lu-sword.js"></script>
+  <script src="js/nivalis/nv-world.js"></script>   <!-- 전장: 지형 · 유적 · 하늘 · 눈 · 효과 -->
+  <script src="js/nivalis/nv-dragon.js"></script>  <!-- 얼음 용 모델 · 걷기 · 비행 · 페이즈별 모습 -->
+  <script src="js/nivalis/nv-player.js"></script>  <!-- 1인칭 이동 · 시점 · 손에 든 검 -->
+  <script src="js/nivalis/nv-battle.js"></script>  <!-- 페이즈별 용의 행동 · 공격 · 카메라 연출 -->
+  <script src="js/nivalis/nv-stage.js"></script>   <!-- HP 막대 · 십자선 · 피해 숫자 (3D 를 못 쓰면 2D 설원) -->
+  <script src="js/nivalis/nv-main.js"></script>    <!-- 진행 · 입력 · 게임과의 연결 -->
+</body>
+</html>

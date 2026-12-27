@@ -281,7 +281,7 @@
     if (running) return;                                  // 중복 실행 방지
     running = true; P.lock(true);
     var start = V.getLevel(), lv = start, res = [], shown = 0, stop = '', cancel = false, t0 = performance.now(), field = play(warpField());
-    var st = { ok: 0, kept: 0, lost: 0, tickets: 0, coins: 0, abs: false, drops: [], top: start };
+    var st = { ok: 0, kept: 0, back: 0, lost: 0, moon: 0, bless: 0, tickets: 0, ash: 0, coins: 0, abs: false, drops: [], top: start };
     hud.className = 'on run'; h.cnt.textContent = '0'; h.lv.textContent = '+' + start; h.bar.style.width = '0%'; h.ok.textContent = h.no.textContent = '0'; h.last.textContent = '';
     h.cancel.disabled = false; h.cancel.onclick = function () { cancel = true; h.cancel.disabled = true; };
     showRings(true);
@@ -289,23 +289,23 @@
 
     // 계산: 한 묶음(BATCH 회)을 순서대로 계산한 뒤 저장에 한 번에 반영한다. 화면 표시는 아래 draw 가 따로 따라온다.
     function batch() {
-      var list = [], cur = lv, tk = S.getTickets(), armed = S.isArmed(), coins = 0, used = 0, sure = false, r;
+      var list = [], cur = lv, tk = S.getTickets(), armed = S.isArmed(), coins = 0, used = 0, ash = 0, sure = false, moon = S.getMoon(), r;
       while (list.length < BATCH && !stop) {
         if (res.length + list.length >= WARP_MAX) stop = '100회 완료';
         else if (cancel) stop = '플레이어 취소';
         else if (!P.validLevel(cur)) stop = '무기 데이터 오류';
         else if (cur >= P.max) stop = '최대 강화 도달';
         else {
-          r = P.resolve(cur, tk - used, armed && !sure);
+          r = P.resolve(cur, tk - used, armed && !sure, moon);
           if (r.sure) sure = true;
-          coins += r.gain; used += r.tickets; cur = r.to; list.push(r);
+          coins += r.gain; used += r.tickets; ash += r.ash; cur = r.to; list.push(r);
         }
       }
       if (list.length) {
-        var drops = S.settle({ coins: coins, tickets: used, absolute: sure, attempts: list.length });
+        var drops = S.settle({ coins: coins, tickets: used, ash: ash, absolute: sure, attempts: list.length, level: cur, moon: moon });
         if (!drops) stop = '유효하지 않은 요청';             // 저장 상태와 맞지 않으면 이 묶음은 버린다
         else {
-          lv = cur; st.coins += coins; st.tickets += used; if (sure) st.abs = true; st.drops = st.drops.concat(drops);
+          lv = cur; st.coins += coins; st.tickets += used; st.ash += ash; if (sure) st.abs = true; st.drops = st.drops.concat(drops);
           for (var i = 0; i < list.length; i++) res.push(list[i]);
         }
       }
@@ -315,11 +315,12 @@
     function draw() {
       if (shown < res.length) {
         var r = res[shown++];
-        if (r.ok) st.ok++; else if (r.kept) st.kept++; else st.lost++;
+        if (r.ok) st.ok++; else if (r.back) st.back++; else if (r.kept) st.kept++; else st.lost++;
+        if (r.omen) st.moon++; if (r.omen === 'yes') st.bless++;
         if (r.to > st.top) st.top = r.to;
         h.cnt.textContent = shown; h.lv.textContent = '+' + r.to; lvEl.textContent = '+' + r.to; h.bar.style.width = (shown / WARP_MAX * 100) + '%';
-        h.ok.textContent = st.ok; h.no.textContent = st.kept + st.lost;
-        h.last.textContent = r.ok ? '+' + r.from + ' → +' + r.to + ' 성공' : (r.kept ? '+' + r.from + ' 실패 · 방지' : '+' + r.from + ' 소멸');
+        h.ok.textContent = st.ok; h.no.textContent = st.kept + st.back + st.lost;
+        h.last.textContent = r.ok ? '+' + r.from + ' → +' + r.to + ' 성공' : r.back ? '+' + r.from + ' 실패 · 되감기' : (r.kept ? '+' + r.from + ' 실패 · 방지' : '+' + r.from + ' 소멸');
         h.last.className = 'last ' + (r.ok ? 'ok' : 'no'); h.lv.className = 'wp-lv ' + (r.ok ? 'ok' : 'no');
         if (r.ok) V.state.pop = Math.max(V.state.pop, 0.25);
       }
@@ -337,15 +338,15 @@
         var used = 'WARPER ×1' + (st.abs ? ', ABSOLUTE ×1' : ''), got = {};
         st.drops.forEach(function (id) { got[id] = (got[id] || 0) + 1; });
         var gotText = Object.keys(got).map(function (id) { return S.potion(id).name + ' ×' + got[id]; }).join(', ');
-        var rowsHtml = [['총 강화 시도', res.length + '회'], ['성공', st.ok + '회'], ['실패', (st.kept + st.lost) + '회 (방지 ' + st.kept + ' · 소멸 ' + st.lost + ')'],
+        var rowsHtml = [['총 강화 시도', res.length + '회'], ['성공', st.ok + '회'], ['실패', (st.kept + st.back + st.lost) + '회 (방지 ' + st.kept + (st.back ? ' · 되감기 ' + st.back : '') + ' · 소멸 ' + st.lost + ')'],
           ['시작 단계', '+' + start], ['최종 단계', '+' + lv], ['최고 단계', '+' + st.top], ['사용한 포션', used], ['방지권 사용', st.tickets + '장'],
-          ['획득 코인', fmt(st.coins)], ['획득 포션', gotText || '없음'], ['소요 시간', secs.toFixed(1) + '초'], ['종료 사유', stop]];
+          ['획득 코인', fmt(st.coins)], ['소멸의 재', fmt(st.ash)]].concat(st.moon ? [['월화의 축복', '만월 ' + st.moon + '회 중 ' + st.bless + '회']] : [], [ ['획득 포션', gotText || '없음'], ['소요 시간', secs.toFixed(1) + '초'], ['종료 사유', stop]]);
         h.dl.innerHTML = '';
         rowsHtml.forEach(function (r) { var dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = r[0]; dd.textContent = r[1]; h.dl.appendChild(dt); h.dl.appendChild(dd); });
         hud.className = 'on res';
         P.say('WARPER 종료 — +' + start + ' → +' + lv + ' (' + res.length + '회 · ' + stop + ')', lv >= start ? 'ok' : 'fail');
         running = false; P.lock(false); render();
-        api.last = { attempts: res.length, ok: st.ok, fail: st.kept + st.lost, start: start, end: lv, reason: stop, seconds: secs, tickets: st.tickets, coins: st.coins };
+        api.last = { attempts: res.length, ok: st.ok, fail: st.kept + st.back + st.lost, start: start, end: lv, reason: stop, seconds: secs, tickets: st.tickets, coins: st.coins };
       }, full ? 1100 : 350);
     }
     batch(); draw();

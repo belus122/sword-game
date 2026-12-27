@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><title>LUNARIA score → WAV</title>
+<!-- 악보(lunaria_score.js)를 고친 뒤 이 파일을 브라우저로 열면 LUNARIA_Soundtrack.wav 를 새로 만든다 (수십 초) -->
+<button id="b">WAV 만들기</button> <span id="s"></span>
+<script src="lunaria_score.js"></script>
+<script>
+b.onclick = async () => {
+  b.disabled = true; s.textContent = '만드는 중…'; const a = await LunariaAudio.renderOffline(48000), n = a.length, v = new DataView(new ArrayBuffer(44 + n * 4)), L = a.getChannelData(0), R = a.getChannelData(1), w = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 4, true);
+  for (let i = 0; i < n; i++) { v.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[i])) * 32767, true); v.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[i])) * 32767, true); }
+  const d = document.createElement('a'); d.href = URL.createObjectURL(new Blob([v], { type: 'audio/wav' })); d.download = 'LUNARIA_Soundtrack.wav'; d.click(); s.textContent = '끝'; b.disabled = false;
+};
+</script>
