@@ -272,7 +272,7 @@
         if (nv.wins[t] === 1) { give(T.first, got, 'first'); if (T.title) got.push({ k: 'title', n: T.title, tag: 'first' }); }
         if (d.clean === true) achieve('clean', got);
         if (run.lv <= 17) achieve('ember', got);
-        if (t >= 1 && used <= 60000) achieve('blink', got);
+        if (t >= 1 && used <= RW.blink * 1000) achieve('blink', got);
         if (nv.wins[0] + nv.wins[1] + nv.wins[2] >= 100) achieve('hundred', got);
       }
       var back = !run.paid; if (back) nv.seals = Math.min(RW.sealMax, nv.seals + 1);      // 1페이즈도 못 깼으면 인장을 돌려준다

@@ -34,13 +34,14 @@
   for (i = 0; i < 84; i++) facets.push({ x: i / 84 + (R() - 0.5) * 0.02, w: 0.012 + R() * 0.03, sk: (R() - 0.5) * 1.6, l: R(), top: R() < 0.5 });
   for (i = 0; i < 30; i++) { var cp = [[0, R() < 0.5 ? 0 : 1]], cx = 0, cy = cp[0][1], dir = cy ? -1 : 1; for (j = 0; j < 5; j++) { cx += (R() - 0.5) * 0.7; cy += dir * (0.12 + R() * 0.16); cp.push([cx, cy]); } cracks.push({ x: 0.02 + (i * 0.618 % 1) * 0.96, at: (i + 1) / 31, pts: cp, br: [(R() - 0.5) * 1.1, (R() - 0.5) * 0.7] }); }
   for (i = 0; i < 34; i++) icicles.push({ x: (i + 0.2 + R() * 0.6) / 34, l: 0.22 + R() * R() * 1.15, w: 0.10 + R() * 0.12, k: 1 });
+  for (i = 34; i < 34 * window.NV.RULES.regrow; i++) { j = icicles[i % 34]; icicles.push({ x: j.x + (i / 34 | 0), l: j.l, w: j.w, k: 0 }); }      // 자라난 막대의 고드름
   for (i = -3; i <= 3; i++) horns.push({ i: i, h: 1.75 - Math.abs(i) * 0.36, k: 1 });
 
   var au = document.createElement('canvas'), ag = au.getContext('2d'); au.width = 96; au.height = 40;
 
   // ---- 움직이는 상태
   var ghost = 1, shown = 1, shake = 0, flash = 0, frost = 0, crackK = 0, beatT = 0, beat = 0, parts = [], nums = [], slashes = [], rings = [], heal = 0, dead = 0, blade = false, intro = 0, lastPhase = -1;
-  function reset() { ghost = shown = 1; shake = flash = frost = crackK = heal = dead = intro = 0; lastPhase = -1; parts = []; nums = []; slashes = []; rings = []; icicles.forEach(function (c) { c.k = 1; }); horns.forEach(function (c) { c.k = 1; }); }
+  function reset() { ghost = shown = 1; shake = flash = frost = crackK = heal = dead = intro = 0; lastPhase = -1; parts = []; nums = []; slashes = []; rings = []; icicles.forEach(function (c) { c.k = 1; }); horns.forEach(function (c) { c.k = 1; }); icicles.forEach(function (c) { if (c.x > 1) c.k = 0; }); hurtK = 0; }
   function resize() {
     var pr = window.PERF ? window.PERF.pr(2) : 1, w = window.innerWidth, h = window.innerHeight;
     [cv, sky].forEach(function (c, n) { var p = n ? Math.min(pr, 1.25) : pr; if (c.width !== Math.round(w * p) || c.height !== Math.round(h * p)) { c.width = Math.round(w * p); c.height = Math.round(h * p); } (n ? back : front).setTransform(c.width / w, 0, 0, c.height / h, 0, 0); });
@@ -116,10 +117,12 @@
   }
 
   // ---- 얼음 HP 막대
+  // 자라난 막대: 3페이즈가 끝나면 왼쪽 끝은 그대로 두고 오른쪽으로 regrow 배까지 자란다. 화면 밖으로 나가도 그대로 둔다
+  function span(f) { return f.phase > window.NV.RULES.healAt ? window.NV.RULES.regrow : f.healing() ? Math.max(1, shown) : 1; }
   function hexBar(x, y, w, h, e) { g.beginPath(); g.moveTo(x - e, y + h / 2); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w + e, y + h / 2); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); }
   function drawBar(f, dt) {
     var sx = 0, sy = 0; if (shake > 0.2 && !CALM) { sx = (Math.random() - 0.5) * shake; sy = (Math.random() - 0.5) * shake; }
-    var x = B.x, y = B.y, w = B.w, h = B.h, e = h * 0.5, q, c, cx;
+    var x = B.x, y = B.y, w1 = B.w, h = B.h, e = h * 0.5, q, c, cx, SPAN = span(f), w = (w1 + e * 2) * SPAN - e * 2, j;
     g.save(); g.translate(sx, sy); g.globalAlpha = ss(0, 0.8, intro) * (1 - dead);
     // 왕관: 뿔 7개. 페이즈가 끝날 때마다 바깥부터 부러지고, 회복할 때 다시 자란다
     for (q = 0; q < 7; q++) {
@@ -132,7 +135,7 @@
     }
     // 고드름: HP 가 지나가면 떨어진다
     for (q = 0; q < icicles.length; q++) {
-      c = icicles[q]; cx = barX(c.x); var want = c.x <= shown + 0.004 ? 1 : 0;
+      c = icicles[q]; cx = barX(c.x); if (cx > W + 20) { c.k = c.x <= shown + 0.004 ? 1 : 0; continue; } var want = c.x <= shown + 0.004 ? 1 : 0;
       if (want < c.k && c.k > 0.5 && !f.healing()) { spark(cx, y + h * (1 + c.l * 0.5), 3, { an: Math.PI / 2, v: 90, s: 5 }); c.k = 0; }
       if (want) c.k = Math.min(1, c.k + dt * 1.6);
       if (c.k < 0.03) continue;
@@ -145,36 +148,36 @@
     g.fillStyle = fg; hexBar(x - 3, y - 6, w + 6, h + 12, e + 6); g.fill(); g.shadowBlur = 0;
     g.fillStyle = '#050d19'; hexBar(x, y, w, h, e); g.fill();
     g.save(); hexBar(x, y, w, h, e); g.clip();
-    var full = w + e * 2, fx = x - e + full * shown, gx = x - e + full * ghost;
+    var full = w1 + e * 2, fx = x - e + full * shown, gx = x - e + full * ghost;
     if (ghost > shown) { g.fillStyle = 'rgba(255,196,132,0.92)'; g.fillRect(fx - 1, y, gx - fx + 1, h); }
     // 채워진 얼음
     g.save(); g.beginPath(); g.moveTo(x - e, y); g.lineTo(fx + h * 0.08, y); g.lineTo(fx - h * 0.06, y + h * 0.45); g.lineTo(fx + h * 0.05, y + h * 0.7); g.lineTo(fx - h * 0.04, y + h); g.lineTo(x - e, y + h); g.closePath(); g.clip();
     var mono = L.mono, top2 = [mix(214, 250, mono), mix(247, 252, mono), 255], mid = [mix(74, 170, mono), mix(180, 190, mono), mix(236, 208, mono)], low = [mix(16, 74, mono), mix(76, 90, mono), mix(140, 108, mono)];
-    var ic = g.createLinearGradient(0, y, 0, y + h); ic.addColorStop(0, rgba(top2, 1)); ic.addColorStop(0.32, rgba(mid, 1)); ic.addColorStop(1, rgba(low, 1)); g.fillStyle = ic; g.fillRect(x - e, y, full, h);
-    for (q = 0; q < facets.length; q++) {                              // 얼음 속의 결정면
-      c = facets[q]; cx = x - e + full * c.x; var fw = full * c.w, tw = 0.5 + 0.5 * Math.sin(T * 0.8 + c.l * 20);
+    var ic = g.createLinearGradient(0, y, 0, y + h); ic.addColorStop(0, rgba(top2, 1)); ic.addColorStop(0.32, rgba(mid, 1)); ic.addColorStop(1, rgba(low, 1)); g.fillStyle = ic; g.fillRect(x - e, y, full * SPAN, h);
+    for (j = 0; j < SPAN; j++) for (q = 0; q < facets.length; q++) {   // 얼음 속의 결정면. 한 칸(처음 막대의 길이)마다 되풀이한다
+      c = facets[q]; cx = x - e + full * (c.x + j); if (cx > W) break; var fw = full * c.w, tw = 0.5 + 0.5 * Math.sin(T * 0.8 + c.l * 20);
       g.fillStyle = c.l > 0.5 ? 'rgba(255,255,255,' + (0.05 + 0.17 * (c.l - 0.5) * 2 * (0.6 + 0.4 * tw)).toFixed(3) + ')' : 'rgba(2,22,50,' + (0.06 + 0.26 * (0.5 - c.l)).toFixed(3) + ')';
       g.beginPath(); if (c.top) { g.moveTo(cx, y); g.lineTo(cx + fw, y); g.lineTo(cx + fw * c.sk, y + h); } else { g.moveTo(cx, y + h); g.lineTo(cx + fw, y + h); g.lineTo(cx + fw * c.sk, y); } g.closePath(); g.fill();
     }
     g.lineJoin = 'round';                                              // 균열: 맞을수록 늘고 회복하면 아문다
-    for (q = 0; q < cracks.length; q++) {
+    for (j = 0; j < SPAN; j++) for (q = 0; q < cracks.length; q++) {
       c = cracks[q]; var ck = clamp((crackK - c.at) * 9 + 0.0); if (ck <= 0) continue;
-      cx = x - e + full * c.x; g.beginPath(); var lim = 1 + ck * (c.pts.length - 1);
+      cx = x - e + full * (c.x + j); if (cx > W) continue; g.beginPath(); var lim = 1 + ck * (c.pts.length - 1);
       for (var k = 0; k < c.pts.length && k < lim; k++) { var px = cx + c.pts[k][0] * h, py = y + c.pts[k][1] * h; if (k) g.lineTo(px, py); else g.moveTo(px, py); }
       if (ck > 0.7) { var bp = c.pts[2]; g.moveTo(cx + bp[0] * h, y + bp[1] * h); g.lineTo(cx + (bp[0] + c.br[0]) * h, y + (bp[1] + c.br[1]) * h); }
       g.strokeStyle = 'rgba(3,20,42,0.75)'; g.lineWidth = 3; g.stroke(); g.strokeStyle = 'rgba(240,252,255,0.95)'; g.lineWidth = 1.1; g.stroke();
     }
     var swp = (T * 0.16 % 1.5 - 0.25) * full + x - e, sg = g.createLinearGradient(swp - h * 2, 0, swp + h * 2, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.32)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = sg; g.fillRect(swp - h * 2, y, h * 4, h);
-    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x - e, y + 2, full, Math.max(1.5, h * 0.05));
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(x - e, y + 2, full * SPAN, Math.max(1.5, h * 0.05));
     g.restore();
-    if (shown > 0.003 && shown < 0.998) { var eg = g.createLinearGradient(fx - h * 0.6, 0, fx + h * 0.35, 0); eg.addColorStop(0, 'rgba(255,255,255,0)'); eg.addColorStop(0.65, 'rgba(255,255,255,' + (0.55 + 0.45 * heal) + ')'); eg.addColorStop(1, 'rgba(255,255,255,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = eg; g.fillRect(fx - h * 0.6, y, h * 0.95, h); g.globalCompositeOperation = 'source-over'; }
+    if (shown > 0.003 && shown < SPAN - 0.002) { var eg = g.createLinearGradient(fx - h * 0.6, 0, fx + h * 0.35, 0); eg.addColorStop(0, 'rgba(255,255,255,0)'); eg.addColorStop(0.65, 'rgba(255,255,255,' + (0.55 + 0.45 * heal) + ')'); eg.addColorStop(1, 'rgba(255,255,255,0)'); g.globalCompositeOperation = 'lighter'; g.fillStyle = eg; g.fillRect(fx - h * 0.6, y, h * 0.95, h); g.globalCompositeOperation = 'source-over'; }
     g.restore();
     // 페이즈 경계
-    var P = window.NV.RULES.phases, marks = f.phase < 3 && !(f.healing() && f.hp > f.max * 0.56) ? [1 - P[0].hp, 1 - P[0].hp - P[1].hp, 1 - P[0].hp - P[1].hp - P[2].hp] : [P[4].hp];
+    var P = window.NV.RULES.phases, marks = f.phase < 3 && !f.healing() ? [1 - P[0].hp, 1 - P[0].hp - P[1].hp, 1 - P[0].hp - P[1].hp - P[2].hp] : [P[4].hp];
     marks.forEach(function (m) { cx = x - e + full * m; g.fillStyle = m < shown ? 'rgba(4,20,40,0.85)' : 'rgba(190,225,245,0.55)'; g.fillRect(cx - 1, y, 2, h); g.fillStyle = '#eaf7ff'; g.beginPath(); g.moveTo(cx, y + h + 3); g.lineTo(cx - 5, y + h + 10); g.lineTo(cx, y + h + 17); g.lineTo(cx + 5, y + h + 10); g.closePath(); g.fill(); });
     // 수치
     g.font = '600 ' + Math.round(Math.max(14, h * 0.36)) + 'px Bahnschrift, "DIN Alternate", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = 'rgba(3,14,30,0.75)'; g.fillStyle = '#fff';
-    var tx = Math.max(0, Math.ceil(f.hp)).toLocaleString('ko-KR') + ' / ' + f.max.toLocaleString('ko-KR'); g.strokeText(tx, W / 2, y + h / 2 + 1); g.fillText(tx, W / 2, y + h / 2 + 1);
+    var tx = Math.max(0, Math.ceil(f.hp)).toLocaleString('ko-KR') + ' / ' + (f.healing() ? Math.max(f.max, f.hp) : f.full()).toLocaleString('ko-KR'); g.strokeText(tx, W / 2, y + h / 2 + 1); g.fillText(tx, W / 2, y + h / 2 + 1);
     g.restore();
   }
 
@@ -196,7 +199,7 @@
     g.strokeStyle = '#ffd98a'; g.lineWidth = 4; g.beginPath(); g.arc(a.x, a.y, r, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - k)); g.stroke();
   }
   function drawIce(f) {
-    if (!f.ice) return; if (D3) tip(BT.hint(), BT.danger()); var a = D3 ? mark(BT.iceSpot(f, pt), Math.max(24, Math.min(38, W * 0.034)), '#9fe4ff') : iceAt(f); if (!a) return; var k = clamp((f.clock - f.ice.from) / (f.ice.until - f.ice.from)), r = a.r, q, b;
+    if (!f.ice) return; if (D3 && BT.hint()) tip(BT.hint(), BT.danger()); if (!f.ice.cut) return; var a = D3 ? mark(BT.iceSpot(f, pt), Math.max(24, Math.min(38, W * 0.034)), '#9fe4ff') : iceAt(f); if (!a) return; var k = clamp((f.clock - f.ice.from) / (f.ice.until - f.ice.from)), r = a.r, q, b;
     var gr = g.createRadialGradient(a.x, a.y, 0, a.x, a.y, r * 1.25); gr.addColorStop(0, 'rgba(6,34,66,0.9)'); gr.addColorStop(0.8, 'rgba(20,92,146,0.72)'); gr.addColorStop(1, 'rgba(111,214,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(a.x, a.y, r * 1.25, 0, TAU); g.fill();
     g.save(); g.translate(a.x, a.y); g.rotate(k * 0.7); g.strokeStyle = '#e9faff'; g.lineWidth = 3; g.lineCap = 'round';
     for (q = 0; q < 6; q++) { g.rotate(TAU / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r * 0.72); for (b = 0; b < 2; b++) { var by = -r * (0.32 + b * 0.2); g.moveTo(0, by); g.lineTo(r * 0.16, by - r * 0.13); g.moveTo(0, by); g.lineTo(-r * 0.16, by - r * 0.13); } g.stroke(); }
@@ -213,8 +216,8 @@
     for (var p = 0; p < 2; p++) { g.strokeStyle = p ? (cross > 0.5 ? '#ffffff' : 'rgba(255,255,255,0.7)') : 'rgba(3,14,30,0.6)'; g.lineWidth = p ? 2 : 4.5; g.beginPath(); for (q = 0; q < 4; q++) { an = q * Math.PI / 2; g.moveTo(x + Math.cos(an) * o, y + Math.sin(an) * o); g.lineTo(x + Math.cos(an) * (o + l), y + Math.sin(an) * (o + l)); } g.stroke(); }
     g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 1.6, 0, TAU); g.fill();
     if (hitK > 0.05) { g.globalAlpha = Math.min(1, hitK * 1.4); g.strokeStyle = hitC; g.lineWidth = 3; g.beginPath(); for (q = 0; q < 4; q++) { an = Math.PI / 4 + q * Math.PI / 2; g.moveTo(x + Math.cos(an) * (10 + 8 * hitK), y + Math.sin(an) * (10 + 8 * hitK)); g.lineTo(x + Math.cos(an) * (19 + 10 * hitK), y + Math.sin(an) * (19 + 10 * hitK)); } g.stroke(); g.globalAlpha = 1; }
-    if (!f.weak && !f.ice && f.trans <= 0) mark(window.NVDragon.spot('neck', pt), 0, 'rgba(255,255,255,0.75)');
-    if (warnT > 0) { warnT -= dt; if (!f.ice) tip(warn, false); }
+    if (f.stun > 0) tip('용이 쓰러졌습니다 · 피해 1.5배', false); if (!f.weak && !f.ice && f.trans <= 0) mark(window.NVDragon.spot('neck', pt), 0, 'rgba(255,255,255,0.75)');
+    if (warnT > 0) { warnT -= dt; if (!f.ice && !(f.stun > 0)) tip(warn, false); }
   }
 
   // ---- 타격 연출
@@ -264,17 +267,22 @@
       }
       g.stroke();
     }
-    if (f.frozen > 0) { g.font = '700 30px "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(4,24,50,0.85)'; var tx = '얼어붙음 ' + f.frozen.toFixed(1); g.strokeText(tx, W / 2, H * 0.66); g.fillStyle = '#fff'; g.fillText(tx, W / 2, H * 0.66); }
+    // 맞은 순간의 붉은 가장자리, 체온이 낮을 때의 숨은 맥박
+    hurtK *= Math.pow(0.05, dt); var cold = f.on && !f.over && f.trans <= 0 ? clamp((35 - f.warm) / 35) * (0.35 + 0.3 * beat) : 0, hk = Math.max(hurtK * (CALM ? 0.5 : 1), cold); if (hk > 0.02) { var hm = Math.max(W, H), hr = g.createRadialGradient(W / 2, H / 2, hm * 0.30, W / 2, H / 2, hm * 0.62); hr.addColorStop(0, 'rgba(190,20,30,0)'); hr.addColorStop(1, 'rgba(190,20,30,' + (0.75 * hk).toFixed(3) + ')'); g.fillStyle = hr; g.fillRect(0, 0, W, H); }
+    var wk = D3 ? BT.white() : 0; if (wk > 0.01) { g.fillStyle = 'rgba(232,244,255,' + (Math.min(1, wk) * (CALM ? 0.5 : 0.92)).toFixed(3) + ')'; g.fillRect(0, 0, W, H); }
+    if (f.frozen > 0 && !f.over) { g.font = '700 30px "Pretendard","Noto Sans KR","Malgun Gothic",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(4,24,50,0.85)'; var tx = '얼어붙음 ' + f.frozen.toFixed(1); g.strokeText(tx, W / 2, H * 0.66); g.fillStyle = '#fff'; g.fillText(tx, W / 2, H * 0.66); }
     if (flash > 0.01) { g.fillStyle = 'rgba(240,250,255,' + (flash * (CALM ? 0.25 : 0.7)).toFixed(3) + ')'; g.fillRect(0, 0, W, H); }
   }
 
+  var hurtK = 0;
   var KIND = { normal: ['#ffffff', 22], crit: ['#8fe0ff', 30], weak: ['#ffd98a', 40], burst: ['#ffb25c', 60] };
   function onEvent(e, f) {
+    if (e.type === 'hurt') { hurtK = 1; shake = Math.max(shake, 14); }
     blade = !!f.frostblade;                                             // 서리검을 만들었으면 베는 빛이 서리로 바뀐다
     var y = B.y + B.h / 2, q;
     if (D3) { onEvent3(e, f); return; }
     if (e.type === 'hit') {
-      var big = e.kind === 'burst', x = barX(0.08 + Math.random() * Math.max(0.05, Math.min(0.84, shown * 0.9))), sm = W < 620 ? 0.8 : 1, K = KIND[e.kind], hy = B.h, bp = e.pos;
+      var big = e.kind === 'burst', x = barX(0.08 + Math.random() * Math.max(0.05, Math.min(0.84, Math.min(1, shown) * 0.9))), sm = W < 620 ? 0.8 : 1, K = KIND[e.kind], hy = B.h, bp = e.pos;
       if (bp) { x = bp.x; y = bp.y; hy = 44; }
       if (big) { if (!bp) x = W / 2; for (q = 0; q < 3; q++) slashes.push({ x: x, y: y, a: -0.3 + q * 0.3, l: Math.max(300, B.w * 0.62), w: hy * 0.9, f: 1, t: -q * 0.05, d: 0.6 }); rings.push({ x: x, y: y, r: Math.max(W, H) * 0.6, w: 26, c: [255, 170, 90], t: 0, d: 0.9 }); }
       else slashes.push({ x: x, y: y, a: (Math.random() - 0.5) * 1.7, l: hy * (e.kind === 'weak' ? 3.6 : 2.3), w: hy * (e.kind === 'normal' ? 0.3 : 0.5), f: Math.random() < 0.5 ? 1 : -1, t: 0, d: 0.3 });
@@ -291,7 +299,7 @@
   function onEvent3(e, f) {                                            // 3D 전장에서는 숫자와 막대의 반응만 그린다
     if (e.type === 'hit') {
       var K = KIND[e.kind], big = e.kind === 'burst', p = e.pos || { x: W / 2, y: H / 2 }; hitK = big ? 1.4 : e.kind === 'normal' ? 0.7 : 1; hitC = K[0]; shake = Math.max(shake, big ? 12 : e.kind === 'weak' ? 7 : 3); if (big) flash = Math.max(flash, 0.35);
-      if (nums.length >= 8) nums.shift(); nums.push({ x: Math.max(50, Math.min(W - 50, p.x + (Math.random() - 0.5) * 70)), y: Math.max(B.y + B.h + 70, p.y - 26 - Math.random() * 22), v: e.dmg.toLocaleString('ko-KR'), c: K[0], s: K[1] * (W < 620 ? 0.85 : 1), t: 0, d: big ? 1.2 : 0.8 }); spark(barX(shown), B.y + B.h / 2, big ? 20 : 3, { v: 160, s: 5 });
+      if (nums.length >= 8) nums.shift(); nums.push({ x: Math.max(50, Math.min(W - 50, p.x + (Math.random() - 0.5) * 70)), y: Math.max(B.y + B.h + 70, p.y - 26 - Math.random() * 22), v: e.dmg.toLocaleString('ko-KR'), c: K[0], s: K[1] * (W < 620 ? 0.85 : 1), t: 0, d: big ? 1.2 : 0.8 }); spark(Math.min(W - 6, barX(shown)), B.y + B.h / 2, big ? 20 : 3, { v: 160, s: 5 });
     } else if (e.type === 'phase') { flash = 0.7; shake = 14; for (var q = 0; q < 9; q++) spark(barX(q / 8), B.y + B.h / 2, LOW ? 4 : 9, { v: 300, s: 9, d: 1.1 }); }
     else if (e.type === 'start' && e.phase === 3) flash = 0.4; else if (e.type === 'freeze') flash = Math.max(flash, 0.35); else if (e.type === 'win') flash = 1;
     else if (e.type === 'dodge') { warn = '피했습니다'; warnT = 0.9; } else if (e.type === 'icebreak') { warn = '공격을 끊었습니다'; warnT = 0.9; if (e.pos) rings.push({ x: e.pos.x, y: e.pos.y, r: 110, w: 8, c: [170, 230, 255], t: 0, d: 0.45 }); } else if (e.type === 'noaim') { warn = '용을 바라보고 쓰세요'; warnT = 1.1; }
@@ -302,8 +310,8 @@
     var look = f.trans > 0 && f.phase < 4 ? LOOK[f.phase + 1] : LOOK[f.phase]; easeLook(look, Math.min(1, dt * 1.6));
     var hp = f.hp / f.max; shown += (hp - shown) * Math.min(1, dt * 16); if (hp >= ghost) ghost = shown; else ghost += (Math.max(shown, hp) - ghost) * Math.min(1, dt * 2.6);
     var hk = f.healing() ? ss(window.NV.RULES.healFrom - 0.4, window.NV.RULES.healFrom + 0.5, f.transMax - f.trans) * (1 - ss(window.NV.RULES.healTo, window.NV.RULES.healTo + 0.8, f.transMax - f.trans)) : 0; heal += (hk - heal) * Math.min(1, dt * 8);
-    if (hk > 0.1 && Math.random() < 0.9) { var ex = barX(shown); spark(ex, B.y + Math.random() * B.h, 3, { v: 120, g: -120, s: 6, d: 0.7 }); shake = Math.max(shake, 3 + 5 * hk); }
-    var ck = f.phase < 3 ? clamp((1 - hp) / 0.46) : clamp((1 - hp) * 1.03); if (f.healing()) ck = clamp((1 - hp) / 0.46); crackK += (ck - crackK) * Math.min(1, dt * 6);
+    if (hk > 0.1 && Math.random() < 0.9) { var ex = Math.min(W - 8, barX(shown)); spark(ex, B.y + Math.random() * B.h, 3, { v: 120, g: -120, s: 6, d: 0.7 }); shake = Math.max(shake, 3 + 5 * hk); }
+    var ck = f.phase < 3 ? clamp((1 - hp) / 0.46) : clamp((1 - f.hp / f.full()) * 1.03); if (f.healing()) ck = clamp((1 - hp) / 0.46); crackK += (ck - crackK) * Math.min(1, dt * 6);
     var keep = f.phase >= 3 || f.healing() ? (f.healing() ? 7 - Math.round(6 * clamp((1 - hp) / 0.45)) : f.phase === 3 ? 7 : 5) : 7 - f.phase * 2; if (f.over === 'win') keep = 0;
     horns.forEach(function (c, q) { var alive = Math.abs(c.i) * 2 < keep; if (!alive && c.k > 0.5) { spark(W / 2 + c.i * B.h * 0.8, B.y - B.h * 0.6, 14, { v: 260, s: 10, d: 1.1 }); c.k = 0; } if (alive) c.k = Math.min(1, c.k + dt * 1.1); });
     if (f.over === 'win') dead = Math.min(1, dead + dt * 0.7);

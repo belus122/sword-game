@@ -60,7 +60,7 @@
   .tier strong { display: block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--pale); }
   .tier[aria-pressed="true"] { border-color: var(--ice); background: rgba(111, 214, 255, 0.16); }
   .how { margin: 18px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 14px; line-height: 1.5; color: #d3e2ef; }
-  .how b { color: #fff; } .how .g { color: var(--gold); } .how .i { color: var(--ice); } .how .f { color: #ffb25c; }
+  .how b { color: #fff; } .how .g { color: var(--gold); } .how .i { color: var(--ice); } .how .f { color: #ffb25c; } .how .r { color: #ff8f7d; }
   .acts { display: flex; gap: 10px; margin-top: 22px; }
   .acts button { flex: 1; min-height: 50px; border-radius: 10px; border: 1px solid var(--line); background: rgba(191, 234, 242, 0.08); font-weight: 600; font-size: 16px; }
   .acts .go { flex: 2; background: #d9f4ff; border-color: #fff; color: #06182b; }
@@ -98,19 +98,25 @@
   #loot .gold { background: rgba(255, 217, 138, 0.14); } #loot .gold b { font-family: var(--font); font-size: 15px; color: var(--gold); }
   details { margin-top: 18px; } summary { cursor: pointer; font-size: 14px; color: var(--mute); min-height: 32px; } details .grid2 { margin-top: 10px; }
   #drop { position: absolute; left: 0; right: 0; top: calc(40% + 78px); display: flex; justify-content: center; align-items: center; gap: 8px; font: 600 21px/1 var(--tech); opacity: 0; transition: opacity 0.4s; text-shadow: 0 1px 8px #04101f; } #drop.on { opacity: 1; } #drop .ic { width: 26px; height: 26px; }
+  /* 체온 · 대시 */
+  #warm { position: absolute; left: 50%; bottom: calc(max(3.4vh, 18px) + 50px); transform: translateX(-50%); width: min(340px, 60vw); display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 9px; font: 500 13px/1 var(--tech); color: #fff; text-shadow: 0 1px 6px #04101f, 0 0 12px #04101f; }
+  #warm .bar { height: 10px; background: rgba(4, 14, 28, 0.72); border: 1px solid rgba(255, 214, 180, 0.55); } #warm .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff6a3c, #ffc27a); transition: width 0.18s; }
+  #warm b { min-width: 28px; text-align: right; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; } #warm.low b { color: #ff9a86; } #warm.low .bar i { background: #ff3d2e; }
+  #dash { display: none; font-style: normal; padding: 4px 7px; border: 1px solid rgba(217, 244, 255, 0.4); background: linear-gradient(90deg, rgba(111, 214, 255, 0.55) calc(var(--d, 1) * 100%), rgba(8, 22, 38, 0.5) 0); } body.d3 #dash { display: block; } #dash.full { border-color: #fff; } #dash kbd { font: inherit; margin-left: 5px; } body.touch #dash { display: none; }
   /* 1인칭 전장 */
-  .two { display: none; } body.d3 .two { display: grid; } body.d3 .one { display: none; } #stick, #t-atk, #t-jump { display: none; pointer-events: auto; touch-action: none; }
+  .two { display: none; } body.d3 .two { display: grid; } body.d3 .one { display: none; } #stick, #t-atk, #t-jump, #t-dash { display: none; pointer-events: auto; touch-action: none; }
   .keys { gap: 8px 22px; grid-template-columns: 1fr 1fr; } .keys li { min-width: 0; } .keys kbd { display: inline-block; min-width: 26px; padding: 1px 7px; margin-right: 6px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: rgba(191, 234, 242, 0.10); font: 600 12.5px/1.6 var(--tech); text-align: center; color: #fff; }
   .keys .wide { grid-column: 1 / -1; } .for-touch { display: none; } body.touch .for-touch { display: list-item; } body.touch .for-pc { display: none; }
   body.touch.d3 #stick { display: block; position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: max(30px, env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; background: rgba(8, 22, 38, 0.38); border: 2px solid rgba(217, 244, 255, 0.42); }
   #stick i { position: absolute; left: 36px; top: 36px; width: 52px; height: 52px; border-radius: 50%; background: rgba(217, 244, 255, 0.72); }
-  body.touch.d3 #t-atk, body.touch.d3 #t-jump { display: grid; place-items: center; position: absolute; border-radius: 50%; padding: 0; border: 2px solid rgba(217, 244, 255, 0.5); background: rgba(8, 22, 38, 0.5); color: #fff; } #t-atk svg, #t-jump svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  body.touch.d3 #t-atk { right: 24px; bottom: 34px; width: 104px; height: 104px; } body.touch.d3 #t-jump { right: 138px; bottom: 26px; width: 66px; height: 66px; } body.touch.d3 #burst { right: 34px; bottom: 154px; width: 80px; height: 80px; } #t-atk:active, #t-jump:active { background: rgba(111, 214, 255, 0.5); }
+  body.touch.d3 #t-atk, body.touch.d3 #t-jump, body.touch.d3 #t-dash { display: grid; place-items: center; position: absolute; border-radius: 50%; padding: 0; border: 2px solid rgba(217, 244, 255, 0.5); background: rgba(8, 22, 38, 0.5); color: #fff; } #t-atk svg, #t-jump svg, #t-dash svg { width: 46%; height: 46%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  body.touch.d3 #t-atk { right: 24px; bottom: 34px; width: 104px; height: 104px; } body.touch.d3 #t-jump { right: 138px; bottom: 26px; width: 66px; height: 66px; } body.touch.d3 #burst { right: 34px; bottom: 154px; width: 80px; height: 80px; } body.touch.d3 #t-dash { right: 132px; bottom: 102px; width: 62px; height: 62px; background: conic-gradient(rgba(111, 214, 255, 0.45) calc(var(--d, 1) * 100%), rgba(8, 22, 38, 0.6) 0); } body.touch.d3 #warm { bottom: 22px; width: min(300px, 34vw); }
+  #t-atk:active, #t-jump:active { background: rgba(111, 214, 255, 0.5); }
   body.touch.d3 #mine { left: 20px; bottom: auto; top: 130px; } body.touch.d3 #timer { bottom: auto; top: 130px; } body.d3 .top { text-shadow: 0 1px 8px rgba(3, 14, 30, 0.8); } body.d3 #hud { text-shadow: 0 1px 8px rgba(3, 14, 30, 0.8); }
   body.d3 .top p { text-shadow: 0 1px 6px #04101f, 0 0 12px #04101f; } body.d3 .sheet#s-ready { background: rgba(3, 9, 20, 0.25); } #s-pause label { display: block; margin-top: 20px; font-size: 14px; color: var(--mute); } #s-pause input { display: block; width: 100%; height: 32px; accent-color: #6fd6ff; }
-  @media (max-height: 480px) { body.touch.d3 #stick { width: 112px; height: 112px; bottom: 18px; } #stick i { left: 28px; top: 28px; } body.touch.d3 #t-atk { width: 86px; height: 86px; bottom: 18px; } body.touch.d3 #t-jump { right: 120px; bottom: 14px; width: 58px; height: 58px; } body.touch.d3 #burst { width: 66px; height: 66px; bottom: 112px; } body.touch.d3 #mine, body.touch.d3 #timer { top: 96px; } }
+  @media (max-height: 480px) { body.touch.d3 #stick { width: 112px; height: 112px; bottom: 18px; } #stick i { left: 28px; top: 28px; } body.touch.d3 #t-atk { width: 86px; height: 86px; bottom: 18px; } body.touch.d3 #t-jump { right: 120px; bottom: 14px; width: 58px; height: 58px; } body.touch.d3 #burst { width: 66px; height: 66px; bottom: 112px; } body.touch.d3 #t-dash { right: 116px; bottom: 80px; width: 54px; height: 54px; } body.touch.d3 #warm { bottom: 12px; } body.touch.d3 #mine, body.touch.d3 #timer { top: 96px; } }
   @media (max-width: 620px) {
-    .keys { grid-template-columns: 1fr; } body.touch.d3 #mine, body.touch.d3 #timer { top: 172px; }
+    .keys { grid-template-columns: 1fr; } body.touch.d3 #mine, body.touch.d3 #timer { top: 172px; } body.touch.d3 #warm { top: 226px; bottom: auto; width: 74vw; }
     #t-war .acts { position: sticky; bottom: -20px; margin: 16px -16px 0; padding: 12px 16px; background: #07121f; border-top: 1px solid var(--line); } #t-war .acts button { font-size: 15px; }
     .head { flex-direction: column; } .bag { justify-content: flex-start; } .tabs button { flex: 1; padding: 0 6px; } .tier em { grid-column: 1 / -1; } .work { gap: 12px; } .work button { min-width: 92px; padding: 0 10px; } .ach { grid-template-columns: 1fr; } #loot { grid-template-columns: 1fr 1fr; } .rec td, .rec th { padding: 8px 3px; font-size: 13px; }
     .card { padding: 20px 16px; } .tiers { grid-template-columns: 1fr; gap: 8px; } .tier { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; align-items: baseline; padding: 11px 13px; }
@@ -129,10 +135,12 @@
     <div id="banner" role="status"><b></b><span></span></div>
     <div id="drop"></div>
     <div id="mine">내 피해<b>0</b></div>
-    <div id="timer">3:00</div>
+    <div id="timer">7:00</div>
+    <div id="warm" aria-label="체온"><span>체온</span><div class="bar"><i></i></div><b>100</b><em id="dash">대시<kbd class="for-pc">Q</kbd></em></div>
     <div id="stick" aria-hidden="true"><i></i></div>
     <button id="t-atk" type="button" aria-label="공격"><svg viewBox="0 0 24 24"><path d="M20 3l-1 5L9.5 17.5l-3-3L16 5zM8 14l-3.5 3.5M5 13l6 6M5.5 18.5L3 21"/></svg></button>
     <button id="t-jump" type="button" aria-label="점프"><svg viewBox="0 0 24 24"><path d="M5 14l7-7 7 7M5 20l7-7 7 7"/></svg></button>
+    <button id="t-dash" type="button" aria-label="대시"><svg viewBox="0 0 24 24"><path d="M4 7l6 5-6 5M12 7l6 5-6 5"/></svg></button>
     <button id="burst" type="button"><span>해방</span><small>0%</small></button>
     <div class="tools">
       <button id="b-pause" type="button" aria-label="일시정지"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
@@ -149,14 +157,14 @@
     <ul class="how keys two">
       <li class="for-pc"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>이동</li><li class="for-pc"><kbd>마우스</kbd>둘러보기</li>
       <li class="for-pc"><kbd>왼쪽 클릭</kbd>누르고 있으면 계속 공격</li><li class="for-pc"><kbd>F</kbd><kbd>오른쪽 클릭</kbd>해방 12배</li>
-      <li class="for-pc"><kbd>Shift</kbd>달리기</li><li class="for-pc"><kbd>Space</kbd>점프</li>
-      <li class="for-touch">왼쪽 스틱으로 이동, 끝까지 밀면 달립니다.</li><li class="for-touch">빈 곳을 끌어 둘러보고, 오른쪽 버튼으로 공격합니다.</li>
-      <li class="wide"><b class="g">금빛 약점</b>을 베면 4배 피해를 줍니다. <b class="i">푸른 구역</b>이 차오르면 벗어나거나, 용에게 뜬 얼음 문양을 베어 끊으세요. 맞으면 얼어붙습니다.</li>
+      <li class="for-pc"><kbd>Shift</kbd>달리기</li><li class="for-pc"><kbd>Space</kbd>점프</li><li class="for-pc wide"><kbd>Q</kbd><kbd>E</kbd>대시. 움직이던 쪽으로 미끄러지며 잠깐 공격이 통하지 않습니다 (2.5초마다)</li>
+      <li class="for-touch">왼쪽 스틱으로 이동, 끝까지 밀면 달립니다.</li><li class="for-touch">빈 곳을 끌어 둘러보고, 오른쪽 버튼으로 공격, 점프, 대시합니다.</li>
+      <li class="wide"><b class="g">금빛 약점</b>을 베면 4배 피해를 주고 체온이 오릅니다. <b class="i">푸른 구역</b>은 용에게 뜬 얼음 문양을 베어 끊을 수 있고, <b class="r">붉은 구역</b>은 피해야만 합니다. 맞으면 체온이 깎이고, 0이 되면 집니다. 큰 공격을 넘기면 용이 쓰러져 피해가 1.5배가 됩니다.</li>
     </ul>
     <ul class="how one">
       <li><b>화면을 누르고 있으면</b> 계속 공격합니다. <span id="r-key">(스페이스바도 됩니다)</span></li>
       <li><b class="g">금빛 약점</b>이 뜨면 눌러서 4배 피해를 줍니다.</li>
-      <li><b class="i">얼음 문양</b>은 닫히기 전에 눌러 깨세요. 놓치면 잠시 얼어붙습니다.</li>
+      <li><b class="i">얼음 문양</b>은 닫히기 전에 눌러 깨세요. 놓치면 체온이 깎이고, 0이 되면 집니다.</li>
       <li><b class="f">해방</b>이 가득 차면 눌러서 12배 피해를 줍니다.</li>
     </ul>
     <div class="acts"><button type="button" class="b-exit">돌아가기</button><button type="button" id="b-train">연습</button><button type="button" class="go" id="b-start">도전하기</button></div>
@@ -194,6 +202,7 @@
   <script src="js/nivalis/nv-world.js"></script>   <!-- 전장: 지형 · 유적 · 하늘 · 눈 · 효과 -->
   <script src="js/nivalis/nv-dragon.js"></script>  <!-- 얼음 용 모델 · 걷기 · 비행 · 페이즈별 모습 -->
   <script src="js/nivalis/nv-player.js"></script>  <!-- 1인칭 이동 · 시점 · 손에 든 검 -->
+  <script src="js/nivalis/nv-attacks.js"></script> <!-- 공격 17종의 동작과 판정 -->
   <script src="js/nivalis/nv-battle.js"></script>  <!-- 페이즈별 용의 행동 · 공격 · 카메라 연출 -->
   <script src="js/nivalis/nv-stage.js"></script>   <!-- HP 막대 · 십자선 · 피해 숫자 (3D 를 못 쓰면 2D 설원) -->
   <script src="js/nivalis/nv-main.js"></script>    <!-- 진행 · 입력 · 게임과의 연결 -->

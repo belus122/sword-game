@@ -1,6 +1,6 @@
 /* nv-world.js — NIVALIS 의 전장. 지형 · 빙하 산맥 · 유적 · 하늘 · 눈보라와 타격 효과를 하나의 3D 장면으로 그린다 (단위 m).
  *   NVWorld.init() · height(x, z) · collide(p, r) · update(dt, cam) · render(hand) · mood(페이즈 또는 'dawn')
- *   효과: puff · chunks · ring · spikes · wave · breath · zones(위험 표시)
+ *   효과: puff · chunks · ring · spikes · wave · breath · marks(위험 표시) · veil(눈보라) · solid(잠깐 생기는 장애물)
  *   반복되는 것(기둥 · 바위 · 얼음)은 인스턴싱, 눈은 셰이더로 움직이는 점 하나로 그린다. */
 (function () {
   'use strict';
@@ -32,13 +32,13 @@
   // ---------------------------------------------------------------- 셰이더 조각
   var NOISE = 'float nh(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}\n' +
     'float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(nh(i),nh(i+vec3(1,0,0)),f.x),mix(nh(i+vec3(0,1,0)),nh(i+vec3(1,1,0)),f.x),f.y),mix(mix(nh(i+vec3(0,0,1)),nh(i+vec3(1,0,1)),f.x),mix(nh(i+vec3(0,1,1)),nh(i+vec3(1,1,1)),f.x),f.y),f.z);}\n';
-  var NZ = 7, U = { uT: { value: 0 }, uWind: { value: new T3.Vector3() }, uGlow: { value: new T3.Color(0x5aaae6) }, uIce: { value: 0 }, uZ: { value: [] }, uZK: { value: 0 }, uLine: { value: new T3.Vector4() }, uLineS: { value: new T3.Vector3() }, uFlashP: { value: new T3.Vector4(0, 0, 0, 0) } };
-  for (var zi = 0; zi < NZ; zi++) U.uZ.value.push(new T3.Vector3(0, 0, 0));
+  var NZ = 8, NS = 3, U = { uT: { value: 0 }, uWind: { value: new T3.Vector3() }, uGlow: { value: new T3.Color(0x5aaae6) }, uIce: { value: 0 }, uZ: { value: [] }, uZK: { value: 0 }, uLine: { value: new T3.Vector4() }, uLineS: { value: new T3.Vector4() }, uZQ: { value: [] }, uSec: { value: new T3.Vector4() }, uSecS: { value: new T3.Vector4() }, uSafe: { value: [] }, uFlashP: { value: new T3.Vector4(0, 0, 0, 0) } };
+  for (var zi = 0; zi < NZ; zi++) { U.uZ.value.push(new T3.Vector4()); U.uZQ.value.push(new T3.Vector2()); } for (zi = 0; zi < NS; zi++) U.uSafe.value.push(new T3.Vector3());
   function shade(m, key, col, em, extra) {                 // 표준 재질에 눈 · 얼음 무늬를 얹는다
     m.onBeforeCompile = function (s) {
       Object.keys(U).forEach(function (k) { s.uniforms[k] = U[k]; });
       s.vertexShader = 'varying vec3 vWld;varying float vRnd;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq=vec4(transformed,1.);vRnd=0.;\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;vRnd=fract(dot(instanceMatrix[3].xyz,vec3(.137,.71,.317)));\n#endif\nvWld=(modelMatrix*wq).xyz;');
-      s.fragmentShader = 'varying vec3 vWld;varying float vRnd;uniform float uT,uIce,uZK;uniform vec3 uWind,uGlow;uniform vec3 uZ[' + NZ + '];uniform vec4 uLine,uFlashP;uniform vec3 uLineS;\n' + NOISE + s.fragmentShader
+      s.fragmentShader = 'varying vec3 vWld;varying float vRnd;uniform float uT,uIce,uZK;uniform vec3 uWind,uGlow;uniform vec4 uZ[' + NZ + '];uniform vec2 uZQ[' + NZ + '];uniform vec3 uSafe[' + NS + '];uniform vec4 uLine,uFlashP,uLineS,uSec,uSecS;\n' + NOISE + s.fragmentShader
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 wn=inverseTransformDirection(normal,viewMatrix);float dist=length(vViewPosition);\n' + (extra || ''))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness;')
         .replace('#include <emissivemap_fragment>', col + '\n' + (em || ''));
@@ -60,10 +60,12 @@
     // 지면을 흐르는 눈보라
     'float st=smoothstep(.50,.92,nn(vec3(vWld.x*.09-uT*.35*uWind.x,vWld.z*.42,uT*.22)))*min(1.,length(uWind)*.12)*(1.-far);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.92,1.),st*.45*(1.-steep));';
   var GEM = 'float sp=step(.985,nh(floor(vWld*26.)+floor(uT*1.5+nh(floor(vWld*26.))*6.)))*near*(1.-lm)*(1.-steep);totalEmissiveRadiance+=vec3(.55,.75,1.)*sp*.55+uGlow*lm*ck*(.10+.55*uIce);\n' +
-    // 위험 표시: 차오르는 푸른 면과 흰 테두리
-    'if(uZK>0.){float in_=0.,rim=0.;for(int i=0;i<' + NZ + ';i++){vec3 z=uZ[i];if(z.z<=0.)continue;float d=length(vWld.xz-z.xy);in_=max(in_,step(d,z.z)*(.45+.55*step(d,z.z*uZK)));rim=max(rim,smoothstep(.34,.12,abs(d-z.z))+smoothstep(.30,.1,abs(d-z.z*uZK))*.8);}\n' +
-    'if(uLineS.x>0.){vec2 dd=vWld.xz-uLine.xy;float a=dot(dd,uLine.zw),b=abs(dot(dd,vec2(-uLine.w,uLine.z)));float ins=step(0.,a)*step(a,uLineS.x)*step(b,uLineS.y);in_=max(in_,ins*(.45+.55*step(a,uLineS.x*uZK)));rim=max(rim,step(-.3,a)*step(a,uLineS.x+.3)*smoothstep(.36,.12,abs(b-uLineS.y))+ins*smoothstep(1.,.2,abs(a-uLineS.x*uZK))*.8);}\n' +
-    'float pt=.75+.25*sin(uT*14.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0,.05,.22),in_*.80);totalEmissiveRadiance+=vec3(.02,.22,1.)*in_*.75*pt+vec3(.75,.93,1.)*rim*1.1;}\n' +
+    // 위험 표시: 차오르는 면과 테두리. 푸른색은 베어서 끊을 수 있는 공격, 붉은색은 피해야만 하는 공격. uSafe 는 몸을 숨길 수 있는 자리
+    'if(uZK>0.){float in_=0.,rim=0.,red=0.,f,rr,d;for(int i=0;i<' + NZ + ';i++){vec4 z=uZ[i];if(z.z<=0.)continue;d=length(vWld.xz-z.xy);f=step(d,z.z)*step(z.w,d)*(.42+.58*step(d,mix(z.w,z.z,uZQ[i].x)));rr=smoothstep(.34,.12,abs(d-z.z))+(z.w>0.?smoothstep(.34,.12,abs(d-z.w)):0.);if(max(f,rr)>max(in_,rim))red=uZQ[i].y;in_=max(in_,f);rim=max(rim,rr);}\n' +
+    'if(uLineS.x>0.){vec2 dd=vWld.xz-uLine.xy;float a=dot(dd,uLine.zw),b=abs(dot(dd,vec2(-uLine.w,uLine.z)));float ins=step(0.,a)*step(a,uLineS.x)*step(b,uLineS.y);f=ins*(.42+.58*step(a,uLineS.x*uLineS.z));if(f>in_)red=uLineS.w;in_=max(in_,f);rim=max(rim,step(-.3,a)*step(a,uLineS.x+.3)*smoothstep(.36,.12,abs(b-uLineS.y)));}\n' +
+    'if(uSecS.x>0.){vec2 dd=vWld.xz-uSec.xy;float l=length(dd),an=acos(clamp(dot(dd/max(l,.01),uSec.zw),-1.,1.));f=step(l,uSecS.x)*step(an,uSecS.y)*(.42+.58*step(l,uSecS.x*uSecS.z));if(f>in_)red=uSecS.w;in_=max(in_,f);rim=max(rim,step(l,uSecS.x)*smoothstep(.36,.12,abs(an-uSecS.y)*l)+step(an,uSecS.y)*smoothstep(.36,.12,abs(l-uSecS.x)));}\n' +
+    'float sf=0.,sr=0.;for(int i=0;i<' + NS + ';i++){vec3 z=uSafe[i];if(z.z<=0.)continue;d=length(vWld.xz-z.xy);sf=max(sf,step(d,z.z));sr=max(sr,smoothstep(.40,.14,abs(d-z.z)));}in_*=1.-sf;rim*=1.-sf;\n' +
+    'float pt=.75+.25*sin(uT*14.);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.0,.05,.22),vec3(.20,.01,.02),red),in_*.80);totalEmissiveRadiance+=mix(vec3(.02,.22,1.),vec3(.95,.05,.04),red)*in_*.75*pt+mix(vec3(.75,.93,1.),vec3(1.,.62,.52),red)*rim*1.1;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.95,.85),sf*.6);totalEmissiveRadiance+=vec3(.25,1.,.75)*(sr*1.3+sf*.22*pt);}\n' +
     'totalEmissiveRadiance+=vec3(.5,.8,1.)*uFlashP.w*smoothstep(26.,.0,length(vWld-uFlashP.xyz));';
   var SNOWCAP = 'float cap=smoothstep(.40,.72,wn.y+.30*(nn(vWld*1.7)-.5));';
 
@@ -188,7 +190,7 @@
       pp.p[j] = p.x + x * jit; pp.p[j + 1] = p.y + y * jit * (o.flat ? 0.1 : 1); pp.p[j + 2] = p.z + z * jit; var c = o.c || [0.86, 0.94, 1]; pp.c[k * 4] = c[0]; pp.c[k * 4 + 1] = c[1]; pp.c[k * 4 + 2] = c[2]; }
   };
   api.chunks = function (p, n, sp, size, up) { n = Math.ceil(n * (LOW ? 0.5 : 1)); for (var i = 0; i < n; i++) { var c = chs[ci = (ci + 1) % chs.length]; c.t = 0; c.d = 1.6 + Math.random() * 1.6; c.p.copy(p); c.v.set(Math.random() - 0.5, Math.random() * 0.7 + (up || 0), Math.random() - 0.5).normalize().multiplyScalar(sp * (0.4 + Math.random())); c.s = size * (0.35 + Math.random()); c.r = Math.random() * 6; } };
-  api.ring = function (p, r, h, d, a, c) { var o = rings.reduce(function (x, y) { return y.t / y.d > x.t / x.d ? y : x; }); o.t = 0; o.d = d; o.r = r; o.h = h; o.a = a || 0.8; o.m.position.set(p.x, p.y, p.z); o.m.visible = true; o.m.material.uniforms.c.value.setRGB.apply(o.m.material.uniforms.c.value, c || [0.6, 0.85, 1]); };
+  api.ring = function (p, r, h, d, a, c, even) { var o = rings.reduce(function (x, y) { return y.t / y.d > x.t / x.d ? y : x; }); o.t = 0; o.d = d; o.r = r; o.h = h; o.a = a || 0.8; o.even = even; o.m.position.set(p.x, p.y, p.z); o.m.visible = true; o.m.material.uniforms.c.value.setRGB.apply(o.m.material.uniforms.c.value, c || [0.6, 0.85, 1]); };
   api.spikes = function (x, z, r, n, h) { for (var i = 0; i < n; i++) { var s = sps[si = (si + 1) % sps.length], a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * r; s.x = x + Math.cos(a) * d; s.z = z + Math.sin(a) * d; s.y = height(s.x, s.z); s.t = -d / r * 0.12; s.d = 1.7 + Math.random() * 0.8; s.h = h * (0.5 + Math.random() * 0.8) * (1.15 - 0.5 * d / r); s.rx = Math.sin(a) * 0.4 * d / r; s.rz = -Math.cos(a) * 0.4 * d / r; } };
   // 검기: a 에서 b 로 날아가는 초승달
   api.wave = function (a, b, size, roll, dur, hue) { var o = waves.reduce(function (x, y) { return y.t / y.d > x.t / x.d ? y : x; }); o.t = 0; o.d = dur; o.a.copy(a); o.b.copy(b); o.s = size; o.m.visible = true; o.m.material.uniforms.c.value.copy(hue || tint); o.m.position.copy(a); o.m.lookAt(v.copy(a).multiplyScalar(2).sub(b)); o.m.rotateZ(roll); };
@@ -196,14 +198,21 @@
     coneK = k; if (k <= 0.01) { cone.visible = false; return; } cone.visible = true; coneU.a.value = 0.85 * k; v.copy(to).sub(from); var l = v.length(), r = Math.max(2.5, l * 0.16); cone.position.copy(from).addScaledVector(v, 0.5); cone.quaternion.setFromUnitVectors(UP, v.normalize()); cone.scale.set(r, l, r);
     if (Math.random() < 0.9) api.puff(from, { n: 5, v: l * 1.5, dir: v, spread: 0.10, s: 0.9, grow: 4, d: 0.8, a: 0.35, drag: 0.3 }); if (Math.random() < 0.7) api.puff(to, { n: 4, v: 9, s: 1.6, grow: 4, d: 0.9, a: 0.35, up: 2, flat: 1 });
   };
-  api.zones = function (list, line, k) { for (var i = 0; i < NZ; i++) { var z = list && list[i]; U.uZ.value[i].set(z ? z.x : 0, z ? z.z : 0, z ? z.r : 0); } if (line) { U.uLine.value.set(line.x, line.z, line.dx, line.dz); U.uLineS.value.set(line.l, line.w, 0); } else U.uLineS.value.set(0, 0, 0); U.uZK.value = k; };
+  // 위험 표시. m: { discs [{ x, z, r, i 안쪽 반지름, p 진행, c 붉은색 }] · line { x, z, dx, dz, l, w, p, c } · sec 부채꼴 { x, z, dx, dz, l, h 반각, p, c } · safe [{ x, z, r }] }. null 이면 지운다
+  api.marks = function (m) {
+    var i, z; U.uZK.value = m ? 1 : 0; if (!m) return;
+    for (i = 0; i < NZ; i++) { z = m.discs[i]; U.uZ.value[i].set(z ? z.x : 0, z ? z.z : 0, z ? z.r : 0, z ? z.i || 0 : 0); if (z) U.uZQ.value[i].set(z.p, z.c); } for (i = 0; i < NS; i++) { z = m.safe && m.safe[i]; U.uSafe.value[i].set(z ? z.x : 0, z ? z.z : 0, z ? z.r : 0); }
+    z = m.line; if (z) { U.uLine.value.set(z.x, z.z, z.dx, z.dz); U.uLineS.value.set(z.l, z.w, z.p, z.c); } else U.uLineS.value.set(0, 0, 0, 0); z = m.sec; if (z) { U.uSec.value.set(z.x, z.z, z.dx, z.dz); U.uSecS.value.set(z.l, z.h, z.p, z.c); } else U.uSecS.value.set(0, 0, 0, 0);
+  };
+  var veil = 0, veilTo = 0; api.veil = function (k, now) { veilTo = k; if (now) veil = k; };      // 눈보라가 앞을 가린다 (0~1)
+  api.solid = []; api.spike = spike;                       // solid: 공격이 잠깐 세우는 장애물 [x, z, 반지름]
   api.flash = function (p, k) { U.uFlashP.value.set(p.x, p.y, p.z, k); };
 
   function stepFx(dt) {
     var i, a, k, j, c = pp.c, p = pp.p; for (i = 0; i < NP; i++) { a = ps[i]; if (a.t >= a.d) { if (pp.s[i]) { pp.s[i] = 0; c[i * 4 + 3] = 0; } continue; } a.t += dt; k = a.t / a.d; j = i * 3; var dr = Math.exp(-a.drag * dt); a.vx = a.vx * dr + M.wx * a.wind * dt; a.vy = a.vy * dr - a.g * dt; a.vz *= dr; p[j] += a.vx * dt; p[j + 1] += a.vy * dt; p[j + 2] += a.vz * dt; pp.s[i] = a.s + a.grow * k; c[i * 4 + 3] = k >= 1 ? 0 : a.a * Math.min(1, k * 8) * (1 - k) * (1 - k * 0.3); }
     ['position', 'col', 'siz'].forEach(function (n) { pt.geometry.attributes[n].needsUpdate = true; });
     var any = false; chs.forEach(function (o, n) { if (o.t >= o.d) { if (o.on) { o.on = 0; any = true; ch.setMatrixAt(n, m4.makeScale(0, 0, 0)); } return; } o.on = 1; any = true; o.t += dt; o.v.y -= 15 * dt; o.p.addScaledVector(o.v, dt); var y = height(o.p.x, o.p.z) + o.s * 0.3; if (o.p.y < y) { o.p.y = y; o.v.y *= -0.32; o.v.x *= 0.6; o.v.z *= 0.6; } else o.r += dt * 6; var s = o.s * (1 - ss(0.75, 1, o.t / o.d)); ch.setMatrixAt(n, m4.compose(o.p, q.setFromEuler(eu.set(o.r, o.r * 1.3, 0)), one.set(s, s * 1.7, s * 0.8))); }); if (any) ch.instanceMatrix.needsUpdate = true;
-    rings.forEach(function (o) { if (o.t >= o.d) { o.m.visible = false; return; } o.t += dt; k = Math.min(1, o.t / o.d); var r = o.r * (1 - Math.pow(1 - k, 2.4)) + 0.1; o.m.scale.set(r, o.h * (0.4 + 0.6 * k), r); o.m.material.uniforms.a.value = o.a * (1 - k) * (1 - k); });
+    rings.forEach(function (o) { if (o.t >= o.d) { o.m.visible = false; return; } o.t += dt; k = Math.min(1, o.t / o.d); var r = o.r * (o.even ? k : 1 - Math.pow(1 - k, 2.4)) + 0.1; o.m.scale.set(r, o.h * (0.4 + 0.6 * k), r); o.m.material.uniforms.a.value = o.a * (o.even ? 1 - k * k * k : (1 - k) * (1 - k)); });
     waves.forEach(function (o) { if (o.t >= o.d) { o.m.visible = false; return; } o.t += dt; k = Math.min(1, o.t / o.d); o.m.position.lerpVectors(o.a, o.b, k); var s = o.s * (0.22 + 0.98 * k); o.m.scale.set(s, s, s); o.m.material.uniforms.a.value = Math.min(1, k * 4 + 0.2) * (1 - ss(0.80, 1, k)); });
     any = false; sps.forEach(function (o, n) { if (o.t >= o.d) { if (o.on) { o.on = 0; any = true; spk.setMatrixAt(n, m4.makeScale(0, 0, 0)); } return; } o.on = 1; any = true; o.t += dt; if (o.t < 0) return; var g = ss(0, 0.13, o.t) * (1 - ss(o.d - 0.55, o.d, o.t)); spk.setMatrixAt(n, m4.compose(v.set(o.x, o.y - o.h * 0.1, o.z), q.setFromEuler(eu.set(o.rx, o.x, o.rz)), one.set(o.h * 0.8, o.h * g + 0.001, o.h * 0.8))); }); if (any) spk.instanceMatrix.needsUpdate = true;
     floatK += (M.flo - floatK) * Math.min(1, dt); floatM.visible = floatK > 0.02; if (floatM.visible) { floatT += dt * (goal === MOOD[3] ? 0.12 : 1); floats.forEach(function (o, n) { var s = o.s * floatK; floatM.setMatrixAt(n, m4.compose(v.set(o.x, o.y * floatK + Math.sin(floatT * 0.5 + o.p) * 0.7, o.z), q.setFromEuler(eu.set(o.p + floatT * 0.12, o.p * 2, floatT * 0.17)), one.set(s, s * 1.6, s))); }); floatM.instanceMatrix.needsUpdate = true; }
@@ -225,6 +234,7 @@
   api.height = height;
   api.collide = function (p, r) {                          // 기둥 · 바위 · 전장의 경계 밖으로 밀어낸다
     for (var i = 0; i < SOLID.length; i++) { var s = SOLID[i], dx = p.x - s[0], dz = p.z - s[1], m = s[2] + r, d = dx * dx + dz * dz; if (d < m * m) { d = Math.sqrt(d) || 0.01; p.x = s[0] + dx / d * m; p.z = s[1] + dz / d * m; } }
+    for (i = 0; i < api.solid.length; i++) { s = api.solid[i]; dx = p.x - s[0]; dz = p.z - s[1]; m = s[2] + r; d = dx * dx + dz * dz; if (d < m * m) { d = Math.sqrt(d) || 0.01; p.x = s[0] + dx / d * m; p.z = s[1] + dz / d * m; } }
     var l = Math.sqrt(p.x * p.x + p.z * p.z); if (l > api.R) { p.x *= api.R / l; p.z *= api.R / l; }
   };
   var slow = 0, fast = 0;
@@ -232,6 +242,7 @@
     time += dt; U.uT.value = time; api.size(); var k = Math.min(1, dt * 1.1), n;
     for (n in M) { if (M[n].isColor) M[n].lerp(goal[n], k); else M[n] = mix(M[n], goal[n], n === 'wx' || n === 'fall' ? Math.min(1, dt * 1.8) : k); }
     skyM.uniforms.top.value.copy(M.top); skyM.uniforms.hor.value.copy(M.hor); skyM.uniforms.sunC.value.copy(M.key).multiplyScalar(goal === DAWN ? 0.9 : 0.42); skyM.uniforms.aur.value = M.aur; skyM.uniforms.cloud.value = M.cloud; skyM.uniforms.star.value = M.star; scene.fog.color.copy(M.hor); scene.fog.density = M.fog;
+    veil += (veilTo - veil) * Math.min(1, dt * 2.4); if (veil > 0.01) { scene.fog.density += 0.062 * veil; scene.fog.color.multiplyScalar(1 - 0.45 * veil); skyM.uniforms.hor.value.copy(scene.fog.color); skyM.uniforms.top.value.lerp(scene.fog.color, veil); skyM.uniforms.sunC.value.multiplyScalar(1 - veil); skyM.uniforms.aur.value *= 1 - veil; skyM.uniforms.star.value *= 1 - veil; }
     key.color.copy(M.key); key.intensity = M.ki; hemi.intensity = M.hemi; U.uGlow.value.copy(M.glow); U.uIce.value = M.ice; U.uWind.value.set(M.wx, 0, M.wx * 0.35); snowU.amt.value = M.amt; snowU.cp.value.copy(cam.position);
     var o = snowU.off.value, gust = 1 + 0.45 * Math.sin(time * 0.6) + 0.25 * Math.sin(time * 1.7); o.x += M.wx * gust * dt; o.z += M.wx * 0.35 * gust * dt; o.y -= (M.fall - lift * 9) * dt; snowU.px.value = H * rd.getPixelRatio() * 0.75;
     if (!LOW) { var st = 124 / 2048 * 8; key.target.position.set(Math.round(focus.x / st) * st, 0, Math.round(focus.z / st) * st); key.position.copy(sun).multiplyScalar(110).add(key.target.position); }

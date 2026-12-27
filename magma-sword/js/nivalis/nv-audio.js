@@ -7,7 +7,7 @@
     if (!AC) return false;
     if (!ctx) {
       ctx = new AC(); out = ctx.createGain(); out.gain.value = muted ? 0 : 0.5;
-      var cp = ctx.createDynamicsCompressor(); out.connect(cp); cp.connect(ctx.destination);
+      var cp = ctx.createDynamicsCompressor(); out.connect(cp); if (ctx.createStereoPanner) { side = ctx.createStereoPanner(); cp.connect(side); side.connect(ctx.destination); } else cp.connect(ctx.destination);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
@@ -28,7 +28,7 @@
     var t = ctx.currentTime, o = ctx.createOscillator(), l = ctx.createOscillator(), lg = ctx.createGain(), b = ctx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 0.7, t); o.frequency.linearRampToValueAtTime(f0, t + 0.25); o.frequency.exponentialRampToValueAtTime(f1, t + 1.9);
     l.frequency.value = 27 + Math.random() * 9; lg.gain.value = f0 * 0.22; l.connect(lg); lg.connect(o.frequency); b.type = 'lowpass'; b.frequency.setValueAtTime(500, t); b.frequency.linearRampToValueAtTime(1500, t + 0.3); b.frequency.exponentialRampToValueAtTime(260, t + 1.9); o.connect(b); b.connect(env(t, 0.14, 1.8, v)); o.start(t); l.start(t); o.stop(t + 2.1); l.stop(t + 2.1);
   }
-  var wind = null;
+  var wind = null, side = null;
   function blow(k) {                                                   // 전장에 흐르는 바람. k 는 바람의 세기
     if (!ctx || !noiseBuf) return; if (!wind) { var s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true; b.type = 'bandpass'; b.Q.value = 0.9; g.gain.value = 0; s.connect(b); b.connect(g); g.connect(out); s.start(); wind = { b: b, g: g }; }
     var t = ctx.currentTime, w = Math.sin(t * 0.7) * 0.5 + Math.sin(t * 0.23) * 0.5; wind.b.frequency.setTargetAtTime(320 + 260 * k + 140 * w, t, 0.4); wind.g.gain.setTargetAtTime(k <= 0 ? 0 : (0.03 + 0.10 * k) * (1 + 0.35 * w), t, 0.4);
@@ -58,12 +58,16 @@
     flap: function () { noise(140, 420, 0.16, 0.34, 0.34, 'lowpass', 0.8); }, sweep: function () { noise(200, 1700, 0.12, 0.4, 0.5, 'bandpass', 0.9); tone(70, 34, 0.02, 0.5, 0.5); }, inhale: function () { noise(300, 2200, 1.1, 0.3, 0.2, 'bandpass', 2.5); },
     breath: function () { noise(900, 2600, 0.08, 1.2, 0.5, 'bandpass', 0.7); noise(5200, 3000, 0.1, 1.1, 0.16, 'highpass'); tone(80, 46, 0.05, 1.2, 0.4, 'sawtooth'); },
     roar: function () { [[118, 52, 0.34], [87, 40, 0.30], [176, 70, 0.14]].forEach(function (r) { growl(r[0], r[1], r[2]); }); noise(700, 260, 0.12, 1.6, 0.45, 'bandpass', 0.9); noise(2600, 900, 0.2, 1.2, 0.12, 'bandpass', 2); },
+    dash: function () { noise(700, 3400, 0.03, 0.2, 0.3, 'bandpass', 1.1); }, hurt: function () { tone(150, 52, 0.004, 0.32, 0.6, 'triangle'); noise(2400, 260, 0.004, 0.35, 0.5, 'bandpass', 0.8); },
+    warn: function () { tone(196, 185, 0.01, 0.22, 0.22, 'sawtooth'); tone(294, 277, 0.01, 0.22, 0.12, 'square', 0.02); }, lance: function () { noise(1800, 6200, 0.02, 0.16, 0.3, 'bandpass', 3); tone(1400, 420, 0.004, 0.2, 0.12, 'triangle'); },
+    stun: function () { tone(66, 26, 0.005, 1.0, 0.8); chime(9, 0.07, 0.05); [330, 440, 554].forEach(function (f, i) { tone(f, f, 0.02, 0.6, 0.1, 'triangle', 0.1 + i * 0.08); }); },
     beat: function () { tone(58, 34, 0.01, 0.2, 0.42); tone(50, 30, 0.01, 0.24, 0.3, 'sine', 0.22); },
     win: function () { [262, 330, 392, 523, 659].forEach(function (f, i) { tone(f, f, 0.4, 3, 0.12, 'sine', i * 0.28); }); chime(14, 0.05, 0.12); },
     lose: function () { noise(700, 150, 0.8, 3, 0.3, 'bandpass', 0.7); tone(130, 65, 0.3, 2.6, 0.3); }
   };
   window.NVAudio = {
-    init: init, play: function (n) { if (!muted && S[n] && init()) S[n](); }, isMuted: function () { return muted; }, wind: blow,
+    init: init, play: function (n) { if (!muted && S[n] && init()) S[n](); }, isMuted: function () { return muted; },
+    from: function (x) { if (!side) return; var t = ctx.currentTime; side.pan.cancelScheduledValues(t); side.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, x)), t); side.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, x)), t + 1.2); side.pan.linearRampToValueAtTime(0, t + 1.7); }, wind: blow,      // from: 다음 소리가 나는 쪽 (-1 왼쪽 ~ 1 오른쪽)
     mute: function (v) { muted = !!v; if (out) out.gain.value = muted ? 0 : 0.5; try { localStorage.setItem('nivalisMute', muted ? '1' : '0'); } catch (e) {} }
   };
 })();

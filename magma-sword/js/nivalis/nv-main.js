@@ -30,9 +30,9 @@
   function icon(k) { return '<svg class="ic" viewBox="0 0 24 24" role="img" aria-label="' + (NAME[k] || '') + '">' + ICON[k] + '</svg>'; }
 
   // ---- 준비 화면
-  function reach(atk, luck, t) {                         // 평균적인 솜씨로 어디까지 갈지 어림한다
-    var left = R.limit, crit = R.critBase + luck;
-    for (var p = 0; p < 5; p++) { left -= NV.phaseHP(R.tiers[t], p) / (atk * R.phases[p].take * (2.38 + 0.017 * (crit - 5)) * (p === 3 ? 0.95 : 1)); if (left < 0) return p; }
+  function reach(atk, luck, t) {                         // 평균적인 솜씨로 어디까지 갈지 어림한다 (피하느라 못 베는 시간은 난이도마다 다르다)
+    var left = R.limit, crit = R.critBase + luck, up = [0.94, 0.9, 0.84][t];
+    for (var p = 0; p < 5; p++) { left -= NV.phaseHP(R.tiers[t], p) / (atk * R.phases[p].take * (2.38 + 0.017 * (crit - 5)) * up); if (left < 0) return p; }
     return 5;
   }
   function renderReady() {
@@ -43,7 +43,7 @@
     $('r-tiers').innerHTML = '';
     R.tiers.forEach(function (t, i) {
       var b = document.createElement('button'), n = info ? reach(atk, info.luck, i) : 0; b.type = 'button'; b.className = 'tier' + (info && !info.open[i] ? ' lock' : ''); b.setAttribute('aria-pressed', i === tier ? 'true' : 'false');
-      b.innerHTML = '<b></b><span></span><strong></strong><em></em>'; var w = W.tiers[i]; b.children[3].textContent = '승리: 결정 ' + ((9 + W.iceWin) * w.mul) + ' · 비늘 ' + (w.scale < 1 ? w.scale * 100 + '%' : w.scale) + ' · 심장 ' + Math.round(w.heart * 100) + '% · 원석 ' + fmt(w.gems) + ' · 방지권 ' + w.tickets; b.children[0].textContent = t.name; b.children[1].textContent = 'HP ' + fmt(t.hp) + ' · 권장 +' + t.rec;
+      b.innerHTML = '<b></b><span></span><strong></strong><em></em>'; var w = W.tiers[i]; b.children[3].textContent = '승리: 결정 ' + ((9 + W.iceWin) * w.mul) + ' · 비늘 ' + (w.scale < 1 ? w.scale * 100 + '%' : w.scale) + ' · 심장 ' + Math.round(w.heart * 100) + '% · 원석 ' + fmt(w.gems) + ' · 방지권 ' + w.tickets; b.children[0].textContent = t.name; b.children[1].textContent = 'HP ' + fmt(t.hp) + ' → ' + fmt(t.hp * R.regrow) + ' · 권장 +' + t.rec;
       b.children[2].textContent = info && !info.open[i] ? R.tiers[i - 1].name + ' 승리 시 열림' : n >= 5 ? '승리를 노려볼 만합니다' : (n + 1) + '페이즈까지 예상';
       b.addEventListener('click', function () { tier = i; renderReady(); $('r-tiers').children[i].focus(); }); $('r-tiers').appendChild(b);
     });
@@ -91,7 +91,7 @@
     if (!info) return;
     lootT.forEach(clearTimeout); lootT = []; real = paid === true; won = null; $('drop').classList.remove('on');
     $('p-note').textContent = real ? '포기하면 패배로 끝납니다. 이미 받은 페이즈 보상은 남습니다.' : '연습 중입니다. 포기해도 잃는 것이 없습니다.';
-    A.init(); fight = NV.create({ atk: power(), luck: info.luck, tier: tier }); fight.on = true; fight.frostblade = info.state.blade; S.reset(); acc = 0; if (d3()) { PL.equip(info.lv, info.theme); B3.begin(fight); } go('fight');
+    A.init(); fight = NV.create({ atk: power(), luck: info.luck, tier: tier }); fight.on = true; fight.live = d3(); fight.frostblade = info.state.blade; S.reset(); acc = 0; if (d3()) { PL.equip(info.lv, info.theme); B3.begin(fight); } go('fight');
     if (document.activeElement) document.activeElement.blur();
     show(real ? 'PHASE 1' : '연습 · PHASE 1', R.phases[0].ko, 2);
   }
@@ -105,16 +105,17 @@
   }
   function result() {
     var f = fight, s = f.stat, win = f.over === 'win', used = R.limit - f.time, rk = RANK[f.rank()];
-    $('res-title').textContent = win ? '승리' : '패배'; $('res-sub').textContent = f.tier.name + ' · ' + (win ? used.toFixed(1) + '초 만에 승리' : '시간 초과');
+    $('res-title').textContent = win ? '승리' : '패배'; $('res-sub').textContent = f.tier.name + ' · ' + (win ? Math.floor(used / 60) + '분 ' + (used % 60).toFixed(1) + '초 만에 승리' : f.cause === 'cold' ? '체온이 모두 식었습니다' : '시간 초과');
     $('res-rank').textContent = rk[0]; $('res-rank').style.color = rk[1];
     rows($('res-kind'), [['일반', s.normal], ['치명타', s.crit], ['약점', s.weak], ['해방', s.burst]]);
     rows($('res-phase'), R.phases.map(function (p, i) { return [(i + 1) + '페이즈', s.phase[i], ' · ' + s.secs[i].toFixed(0) + '초']; }));
-    $('res-note').textContent = '약점 ' + s.weakHit + ' / ' + s.weakAll + ' · 얼음 깨기 ' + s.iceBreak + ' / ' + s.iceAll + (win ? '' : ' · 남은 HP ' + fmt(f.hp));
+    $('res-note').textContent = '약점 ' + s.weakHit + ' / ' + s.weakAll + ' · 막아 낸 공격 ' + s.iceBreak + ' / ' + s.iceAll + ' · 맞은 횟수 ' + s.hurt + worst(s.by) + (win ? '' : ' · 남은 HP ' + fmt(f.hp));
     $('loot').innerHTML = ''; document.querySelector('#s-result details').open = !real;
     $('b-again').textContent = real ? '다시 도전' : '다시 연습'; $('b-again').disabled = real && info.state.seals < 1; if ($('b-again').disabled) $('b-again').textContent = '인장이 없습니다';
     if (real) { if (won) loot(won); } else $('res-sub').textContent = '연습 · ' + $('res-sub').textContent;
     go('result');
   }
+  function worst(by) { var k = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; })[0]; return k && R.moves[k] ? ' (가장 아팠던 공격: ' + R.moves[k].ko + ')' : ''; }
   function loot(end) {                                   // 받은 것을 하나씩 녹여 낸다. 심장은 잠시 정적 뒤에 나온다
     var box = $('loot'), at = 250, sum = {}, list = [], TAG = { first: '첫 승리', ach: '업적', rare: '희귀' };
     end.got.forEach(function (g) {                       // 같은 재료는 한 칸에 모은다 (희귀 · 칭호 · 업적은 따로)
@@ -166,20 +167,22 @@
   function handle(e) {
     if (d3()) { B3.onEvent(e, fight); window.NVDragon.onEvent(e, fight); }
     S.onEvent(e, fight);
-    if (e.type === 'hit') A.play(e.kind); else if (e.type === 'weak') A.play('weakup'); else if (e.type === 'ice' || e.type === 'icebreak' || e.type === 'freeze' || e.type === 'gauge') A.play(e.type);
-    else if (e.type === 'phase') { if (real) tell({ nv: 'phase', phase: e.from }); A.play('phase'); if (e.heal) { A.play('heal'); show('겨울은 끝나지 않는다', '부서진 얼음이 다시 자라나 HP를 모두 회복합니다', 4.6); } else show('PHASE ' + (e.from + 2), R.phases[e.from + 1].ko, 2.4); }
+    if (e.type === 'hit') A.play(e.kind); else if (e.type === 'weak') A.play('weakup'); else if (e.type === 'ice' || e.type === 'icebreak' || e.type === 'freeze' || e.type === 'gauge' || e.type === 'hurt') A.play(e.type);
+    else if (e.type === 'phase') { if (real) tell({ nv: 'phase', phase: e.from }); A.play('phase'); if (e.heal) { A.play('heal'); show('겨울은 끝나지 않는다', '부서진 얼음이 다시 자라나 HP가 처음의 ' + R.regrow + '배가 됩니다', 4.6); } else show('PHASE ' + (e.from + 2), R.phases[e.from + 1].ko, 2.4); }
     else if (e.type === 'start') { if (e.phase === 3) show('PHASE 4', R.phases[3].ko, 1.8); }
     else if (e.type === 'win' || e.type === 'lose') {
       if (real) {                                        // 연출을 기다리지 않고 바로 지급받는다 (도중에 새로고침해도 보상이 남는다)
         if (e.type === 'win') tell({ nv: 'phase', phase: 4 });
-        tell({ nv: 'result', win: e.type === 'win', left: fight.time, clean: fight.stat.iceBreak === fight.stat.iceAll });
+        tell({ nv: 'result', win: e.type === 'win', left: fight.time, clean: fight.stat.hurt === 0 });
       }
-      A.play(e.type); endT = d3() ? (e.type === 'win' ? 6.4 : 4.6) : e.type === 'win' ? 3.2 : 2.4; show(e.type === 'win' ? '겨울이 끝났다' : '시간이 다했다', e.type === 'win' ? '첫 햇살이 비칩니다' : 'NIVALIS 가 다시 눈을 감습니다', 9); go('end'); }
+      A.play(e.type); endT = d3() ? (e.type === 'win' ? 6.4 : 4.6) : e.type === 'win' ? 3.2 : 2.4; show(e.type === 'win' ? '겨울이 끝났다' : e.cause === 'cold' ? '얼어붙었다' : '시간이 다했다', e.type === 'win' ? '첫 햇살이 비칩니다' : 'NIVALIS 가 다시 눈을 감습니다', 9); go('end'); }
   }
+  var warmN = -1, warmTx = document.querySelector('#warm b'), warmBar = document.querySelector('#warm .bar i'), dash = $('dash');
   function hud() {
     var f = fight, s = f.stat, t = Math.ceil(f.time), P = f.trans > 0 && !f.healing() ? f.phase + 1 : f.phase;
     $('timer').textContent = Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2); $('timer').classList.toggle('low', t <= 30);
     $('ph-name').textContent = R.phases[P].name; for (var i = 0; i < 5; i++) pips[i].className = i < P ? 'done' : i === P ? 'on' : '';
+    var wm = Math.ceil(f.warm); if (wm !== warmN) { warmN = wm; warmTx.textContent = wm; warmBar.style.width = wm / R.warm * 100 + '%'; $('warm').classList.toggle('low', wm <= 35); } if (d3()) { var dr = PL.dashReady(); dash.style.setProperty('--d', dr.toFixed(3)); dash.classList.toggle('full', dr >= 1); $('t-dash').style.setProperty('--d', dr.toFixed(3)); }
     mineB.textContent = fmt(s.normal + s.crit + s.weak + s.burst); burst.style.setProperty('--g', f.gauge); burst.classList.toggle('full', f.gauge >= R.gauge); burstTx.textContent = f.gauge >= R.gauge ? '사용!' : f.gauge + '%';
   }
   var still = idle(), STEP = 1 / 60;

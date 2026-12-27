@@ -1,6 +1,7 @@
 /* nv-player.js — 1인칭 플레이어. 이동 · 점프 · 충돌 · 시점과, 오른손에 쥔 검(지금 장착한 검 그대로)의 움직임을 맡는다.
  *   NVPlayer.init(손 모델) · equip(강화 단계, 테마) · update(dt, 상태) · swing(종류) · hand 렌더할 장면 · bind(조작을 받을지 묻는 함수)
- *   PC: WASD · 마우스 · Shift 달리기 · Space 점프 / 터치: 왼쪽 스틱 · 오른쪽 드래그 · 공격 · 점프 버튼 */
+ *   PC: WASD · 마우스 · Shift 달리기 · Space 점프 · Q 또는 E 대시 / 터치: 왼쪽 스틱 · 오른쪽 드래그 · 공격 · 점프 · 대시 버튼
+ *   대시: 움직이던 쪽(멈춰 있으면 뒤)으로 미끄러지며 DODGE 초 동안 공격이 통하지 않는다 */
 (function () {
   'use strict';
   var T3 = window.THREE, WD = window.NVWorld, api = window.NVPlayer = { ready: false };
@@ -22,7 +23,7 @@
   api.bind = function (f) { can = f; }; api.release = function () { K = {}; mouse = false; fireId = null; api.fire = false; look = stick = null; sx = sz = 0; knob(); };
   api.sens = function (v) { if (v) { sens = v; try { localStorage.setItem('nivalisSens', String(v)); } catch (e) {} } return sens; };
   document.addEventListener('pointerlockchange', function () { var was = api.locked; api.locked = document.pointerLockElement === cv; if (was && !api.locked && api.onunlock) api.onunlock(); });
-  window.addEventListener('keydown', function (e) { if (!can() || e.ctrlKey || e.metaKey) return; K[e.code] = 1; if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); });
+  window.addEventListener('keydown', function (e) { if (!can() || e.ctrlKey || e.metaKey) return; K[e.code] = 1; if ((e.code === 'KeyQ' || e.code === 'KeyE') && !e.repeat) want = 1; if (/^(Space|Arrow|Tab)/.test(e.code)) e.preventDefault(); });
   window.addEventListener('keyup', function (e) { delete K[e.code]; });
   document.addEventListener('mousemove', function (e) { if (api.locked && can() && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) turn(e.movementX, e.movementY, 1); });
   cv.addEventListener('pointerdown', function (e) {
@@ -42,14 +43,19 @@
   $('t-atk').addEventListener('pointerdown', function (e) { if (!can()) return; e.preventDefault(); touchOn(); fireId = e.pointerId; look = { id: e.pointerId, x: e.clientX, y: e.clientY }; });      // 공격 버튼을 누른 채 끌면 시점도 돈다
   $('t-jump').addEventListener('pointerdown', function (e) { if (!can()) return; e.preventDefault(); touchOn(); K.Space = 1; setTimeout(function () { delete K.Space; }, 120); });
 
+  $('t-dash').addEventListener('pointerdown', function (e) { if (!can()) return; e.preventDefault(); touchOn(); want = 1; });
+
   // ---------------------------------------------------------------- 이동
-  api.reset = function () { pos.set(0, 0, 24); pos.y = WD.height(0, 24); api.yaw = 0; api.pitch = 0.10; vx = vz = vy = 0; onG = true; air = 0; bob = 0; anim = null; low = 0; };
+  var DASH = 25, DASH_T = 0.24, DODGE = 0.32, DASH_CD = 2.5, want = 0, dashT = 0, dodgeT = 0, dashCd = 0, dx = 0, dz = 0;
+  api.dodging = function () { return dodgeT > 0; }; api.dashReady = function () { return 1 - Math.max(0, dashCd) / DASH_CD; };
+  api.reset = function () { pos.set(0, 0, 24); pos.y = WD.height(0, 24); api.yaw = 0; api.pitch = 0.10; vx = vz = vy = 0; onG = true; air = 0; bob = 0; anim = null; low = 0; want = dashT = dodgeT = dashCd = 0; };
   api.airborne = function () { return !onG && pos.y - WD.height(pos.x, pos.z) > 0.25; };
   api.push = function (x, z, y) { vx += x; vz += z; if (y) { vy = y; onG = false; } };
   function walk(dt, free) {
     var x = 0, z = 0; if (free) { x = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0) + sx; z = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0) + sz; }
     var l = Math.sqrt(x * x + z * z); if (l > 1) { x /= l; z /= l; l = 1; } var run = l > 0.1 && z < 0.2 && (K.ShiftLeft || K.ShiftRight || (stick && l > 0.94)), sp = run ? RUN : WALK, s = Math.sin(api.yaw), c = Math.cos(api.yaw), wx = (x * c + z * s) * sp, wz = (z * c - x * s) * sp, k = onG ? 11 : 3;
-    vx = near(vx, wx, dt, k); vz = near(vz, wz, dt, k); pos.x += vx * dt; pos.z += vz * dt; WD.collide(pos, 0.45); if (window.NVDragon && window.NVDragon.ready) { window.NVDragon.block(pos, 0.45); WD.collide(pos, 0.45); }
+    dashCd -= dt; dodgeT -= dt; if (want && free && dashCd <= 0) { if (l > 0.1) { dx = x * c + z * s; dz = z * c - x * s; } else { dx = s; dz = c; } var dl = Math.sqrt(dx * dx + dz * dz) || 1; dx /= dl; dz /= dl; dashT = DASH_T; dodgeT = DODGE; dashCd = DASH_CD; if (window.NVAudio) window.NVAudio.play('dash'); WD.puff(tmp.set(pos.x, pos.y + 0.4, pos.z), { n: 12, v: 5, s: 0.7, grow: 2.4, d: 0.7, a: 0.4, flat: 1 }); } want = 0;
+    vx = near(vx, wx, dt, k); vz = near(vz, wz, dt, k); if (dashT > 0) { dashT -= dt; vx = dx * DASH; vz = dz * DASH; if (dashT <= 0) { vx *= 0.35; vz *= 0.35; } } pos.x += vx * dt; pos.z += vz * dt; WD.collide(pos, 0.45); if (window.NVDragon && window.NVDragon.ready) { window.NVDragon.block(pos, 0.45); WD.collide(pos, 0.45); }
     var g = WD.height(pos.x, pos.z);
     if (free && K.Space && onG) { vy = JUMP; onG = false; if (window.NVAudio) window.NVAudio.play('jump'); }
     if (!onG) { vy -= GRAV * dt; pos.y += vy * dt; air += dt; if (pos.y <= g) { pos.y = g; onG = true; land = Math.min(1, -vy / 9); vy = 0; air = 0; if (window.NVAudio) window.NVAudio.play('step'); } } else pos.y = near(pos.y, g, dt, 22);      // 땅 아래로는 절대 내려가지 않는다

@@ -89,7 +89,20 @@
     }
     level(LOW ? 1 : 0); reset(); for (i = 0; i < 30; i++) { move(0.033); pose(0.033); } root.updateMatrixWorld(true);
   }
-  function level(n) { if (n === lod) return; lod = n; lods.forEach(function (l, i) { l.forEach(function (o) { o.visible = i === n; }); }); }
+  // 거울 용: 같은 뼈대를 쓰는 분신 셋. 장면을 축 p 둘레로 돌린 자리에 그리므로 몸짓이 똑같고 뼈 계산이 늘지 않는다. 눈만 푸르다
+  var twins = null, twinOn = null;
+  function makeTwins() {
+    var L = LOW ? 2 : 1, eye = new T3.MeshBasicMaterial({ color: 0x9fe2ff, toneMapped: false }); twins = [];
+    [0, 1, 2].forEach(function () { var list = [], m = new T3.Matrix4(); lods[L].forEach(function (o) {
+      var t = new T3.SkinnedMesh(o.geometry, /^Eye/.test(o.name) ? eye : o.material); t.bindMode = 'detached'; t.bind(o.skeleton, o.bindMatrix); t.bindMatrixInverse.identity(); t.morphTargetInfluences = o.morphTargetInfluences; t.morphTargetDictionary = o.morphTargetDictionary; t.renderOrder = o.renderOrder; t.frustumCulled = false; t.visible = false;
+      t.matrixAutoUpdate = false; t.updateMatrixWorld = function () { this.matrixWorld.copy(m); }; WD.scene.add(t); list.push(t); }); twins.push({ list: list, m: m }); });
+  }
+  api.mirrors = function (p) {                             // p { x, z } 축. null 이면 거둔다. 돌려주는 것: [{ m 자리 행렬, a 돌린 각 }]
+    if (twins) twins.forEach(function (t) { t.list.forEach(function (o) { o.visible = false; }); }); twinOn = null; if (!p) return null; if (!twins) makeTwins();
+    twinOn = twins.map(function (t, i) { var g = (i + 1) * Math.PI / 2; t.m.makeRotationY(g).premultiply(new T3.Matrix4().makeTranslation(p.x, 0, p.z)).multiply(new T3.Matrix4().makeTranslation(-p.x, 0, -p.z)); t.list.forEach(function (o) { o.visible = true; }); return { m: t.m, a: g, x: p.x, z: p.z }; }); return twinOn;
+  };
+  api.unmirror = function (i) { if (twins) twins[i].list.forEach(function (o) { o.visible = false; }); };
+  function level(n) { if (twinOn) n = Math.max(n, LOW ? 2 : 1); if (n === lod) return; lod = n; lods.forEach(function (l, i) { l.forEach(function (o) { o.visible = i === n; }); }); }
 
   // ---------------------------------------------------------------- 자세와 동작
   //   clip 바탕 동작(Idle 은 속도에 따라 Fly 와 섞인다) / at 플레이어를 바라보는 정도 / lift 목 들기 / jaw 입 / open 갈기 펼침 / fly 나는 자세의 비율(없으면 속도로 정한다)
@@ -115,6 +128,7 @@
     U.uGone.value = 0; U.uFlash.value = 0; U.uHitK.value = 0; U.uBreak.value = 0; U.uIce.value = 0; U.uSnow.value = 1; U.uOpen.value = 0; U.uCrack.value = 0; U.uEdge.value = 0.15;
   }
 
+  api.warp = function (x, z, yaw) { var d = yaw - D.yaw; D.pos.x = x; D.pos.z = z; D.yaw = wrap(yaw); D.goal = null; vel = yawV = 0; for (var i = 0; i < NS; i++) TY[i] = wrap(TY[i] + d); SP.forEach(function (b) { b.last = null; }); };      // 눈보라 속에서 자리를 옮긴다
   function move(dt) {
     var want = D.yaw, dx, dz, dist = 0, sp = 0; if (D.goal) { dx = D.goal.x - D.pos.x; dz = D.goal.z - D.pos.z; dist = Math.sqrt(dx * dx + dz * dz); }
     if (dist > (D.air ? 3 : 1.5)) { want = Math.atan2(dx, dz); var err = Math.abs(wrap(want - D.yaw)); sp = Math.min(D.speed, dist * 1.1 + 1) * (D.air ? 1 - 0.35 * clamp(err / 2) : Math.max(0.12, Math.cos(Math.min(1.5, err)))); } else if (D.face && D.base !== 'sleep' && D.base !== 'stir' && D.base !== 'dead') { want = Math.atan2(D.face.x - D.pos.x, D.face.z - D.pos.z); if (!D.air && Math.abs(wrap(want - D.yaw)) < 0.35) want = D.yaw; }
@@ -190,7 +204,7 @@
     P.at = near(P.at, over ? over[4] * Math.min(1, base.at + 0.2) : base.at, dt, 3); P.open = near(P.open, over ? over[3] : base.open + (ph === 4 ? 0.15 : 0), dt, over ? 6 : 2); P.lift = near(P.lift, over ? base.lift * 0.3 : base.lift, dt, 2); P.jaw = near(P.jaw, over ? 0 : base.jaw, dt, 4);
     flinch.vx += (-flinch.x * 90 - flinch.vx * 11) * dt; flinch.x += flinch.vx * dt; flinch.vy += (-flinch.y * 70 - flinch.vy * 9) * dt; flinch.y += flinch.vy * dt; if (Math.abs(flinch.x) > 1.4) flinch.x *= 0.8;
     // 페이즈별 겉모습: 눈에 덮임 → 깃이 빛남 → 깃과 결정이 떨어져 나감 → 다시 자란 수정 갑옷 → 심장과 오로라
-    var hp = f.hp / f.max, gone = f.over === 'win', brk = f.healing() ? 0.72 * (1 - ss(1.7, 4.7, el)) : ph === 2 ? 0.25 + 0.47 * clamp((0.75 - hp) / 0.2) : ph === 1 ? 0.10 * clamp((0.9 - hp) / 0.15) : ph === 3 ? 0.10 * clamp((1 - hp) / 0.45) : ph === 4 ? 0.08 + 0.22 * clamp((0.55 - hp) / 0.55) : 0;
+    var hp = f.hp / f.full(), gone = f.over === 'win', brk = f.healing() ? 0.72 * (1 - ss(1.7, 4.7, el)) : ph === 2 ? 0.25 + 0.47 * clamp((0.75 - hp) / 0.2) : ph === 1 ? 0.10 * clamp((0.9 - hp) / 0.15) : ph === 3 ? 0.10 * clamp((1 - hp) / 0.45) : ph === 4 ? 0.08 + 0.22 * clamp((0.55 - hp) / 0.55) : 0;
     function to(n, x, r) { U[n].value = near(U[n].value, x, dt, r || 2.2); }
     if (gone) goneT += dt; else goneT = 0;
     to('uBreak', brk, 5); to('uSnow', ph === 0 && f.over !== 'lose' ? 0.92 - 0.35 * clamp((1 - hp) / 0.1) : f.over === 'lose' ? 1 : 0, ph === 0 ? 2 : 2.4); to('uIce', f.healing() ? ss(1.7, 4.7, el) : ph === 3 ? 1 : ph === 4 ? 0.45 : 0); to('uCrack', [0, 0.15, 0.9, 0.2, 0.45][ph] + (f.healing() ? 0.8 * heal : 0));

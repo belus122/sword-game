@@ -1,12 +1,12 @@
 /* nv-battle.js — 1인칭 3D 전투의 연출가. 규칙(nv-rules.js)이 정한 페이즈 · 약점 · 얼음 공격을 용의 이동과 공격, 카메라로 옮긴다.
  *   NVBattle.begin(f) · update(f, dt, look, heal) · onEvent(e, f) · busy() 규칙을 멈출 연출 중인지 · skip()
- *   aim() 십자선이 가리키는 것('ice' | 'weak' | 'body' | null) · safe() 플레이어가 위험 구역 밖인지 — 둘 다 규칙이 불러 판정한다.
+ *   aim() 십자선이 가리키는 것('ice' | 'weak' | 'body' | null). 규칙이 검이 닿는 순간 부른다. 공격의 동작과 판정은 nv-attacks.js 에 있다.
  *   HP · 피해 · 시간은 여기서 바꾸지 않는다. */
 (function () {
   'use strict';
-  var T3 = window.THREE, WD = window.NVWorld, DR = window.NVDragon, PL = window.NVPlayer, AU = window.NVAudio, api = window.NVBattle = { ready: false };
-  if (!T3 || !WD || !DR || !PL) return;
-  var D = DR.body, V = function (x, y, z) { return new T3.Vector3(x || 0, y || 0, z || 0); }, a = V(), b = V(), c = V(), eyeP = V(), lookP = V(), time = 0, shake = 0, cine = null, back = 1, atk = null, brk = null, weak = null, next = 0, state = '', st = 0, ang = 0, breathT = 0, breathD = 1, bFrom = V(), bTo = V(), bDir = V(), queue = [], step = 0, last = -1, tour = 0, over = 0, act = 0;
+  var T3 = window.THREE, WD = window.NVWorld, DR = window.NVDragon, PL = window.NVPlayer, AU = window.NVAudio, AT = window.NVAttacks, api = window.NVBattle = { ready: false };
+  if (!T3 || !WD || !DR || !PL || !AT) return;
+  var D = DR.body, V = function (x, y, z) { return new T3.Vector3(x || 0, y || 0, z || 0); }, a = V(), b = V(), c = V(), eyeP = V(), lookP = V(), time = 0, shake = 0, cine = null, back = 1, brk = null, weak = null, next = 0, state = '', st = 0, ang = 0, breathT = 0, breathD = 1, bFrom = V(), bTo = V(), bDir = V(), queue = [], step = 0, last = -1, tour = 0, over = 0, act = 0;
   function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
   function ss(p, q, x) { x = clamp((x - p) / (q - p)); return x * x * (3 - 2 * x); }
   function rnd(p, q) { return p + Math.random() * (q - p); }
@@ -44,14 +44,17 @@
   }
   function leap(p, high) { to('crouch'); D.goal = null; D.base = 'crouch'; tour = 0; leapTo = p; leapH = high || 10; }
   var leapTo = null, leapH = 10;
+  var stunned = false;
   function fly(dt) {                                       // 웅크림 → 도약 → 내려앉기
     st += dt;
     if (state === 'crouch') { if (st > 0.55) { to('leap'); rise(leapH, 'leap'); D.goal = leapTo; D.speed = 24; } return true; }
-    if (state === 'leap') { var dx = leapTo.x - D.pos.x, dz = leapTo.z - D.pos.z, d = Math.sqrt(dx * dx + dz * dz); if (st > 0.9) D.base = d > 16 ? 'fly' : 'flare'; D.goal = leapTo; if (d < 13 && st > 1.1) { D.high = -1; D.speed = 13; } if ((D.high < 0 && D.alt < 0.5) || st > 7) landed(atk && atk.type === 'slam'); return true; }
+    if (state === 'leap') { var dx = leapTo.x - D.pos.x, dz = leapTo.z - D.pos.z, d = Math.sqrt(dx * dx + dz * dz); if (st > 0.9) D.base = d > 16 ? 'fly' : 'flare'; D.goal = leapTo; if (d < 13 && st > 1.1) { D.high = -1; D.speed = 13; } if ((D.high < 0 && D.alt < 0.5) || st > 7) landed(AT.id() === 'slam'); return true; }
     return false;
   }
   function brain(f, dt) {
-    var ph = f.phase, busy = !!atk || breathT > 0; next -= dt;
+    var ph = f.phase, busy = AT.on() || breathT > 0; next -= dt;
+    if (f.stun > 0) { D.goal = null; if (D.air) { D.high = 0; D.base = 'flare'; if (D.alt < 0.6) landed(true); } else D.base = 'stir'; stunned = true; return; } if (stunned) { stunned = false; if (ph) { DR.act('roar', 1); say('roar'); } next = 1; }
+    if (AT.flying()) return; if (AT.hold()) { D.goal = null; if (D.air) D.base = 'zero'; else if (ph) D.base = stand(); return; }
     if (ph === 0) { D.base = f.hp / f.max < 0.955 ? 'stir' : 'sleep'; return; }
     if (fly(dt)) return;
     if (ph === 1 || ph === 2 || (ph === 4 && state === 'ground')) {
@@ -69,58 +72,40 @@
     }
     // 5페이즈: 전장을 크게 돌며 날다가 내려앉는다
     if (state !== 'tour') { to('tour'); tour = 0; if (!D.air) rise(14, 'leap'); }
-    tour += dt; if (atk && atk.type === 'dive') return; var t = Math.atan2(D.pos.z, D.pos.x) + 0.62; D.goal = { x: Math.cos(t) * 46, z: Math.sin(t) * 46 }; D.speed = 25; D.high = 13 + 4 * Math.sin(tour * 0.7); D.base = tour < 1 ? 'leap' : Math.sin(tour * 0.9) > 0.35 ? 'glide' : 'fly'; if (tour > 11 && !busy) { to('leap'); leapTo = spotNear(28, 36); st = 1; }
+    tour += dt; var t = Math.atan2(D.pos.z, D.pos.x) + 0.62; D.goal = { x: Math.cos(t) * 46, z: Math.sin(t) * 46 }; D.speed = 25; D.high = 13 + 4 * Math.sin(tour * 0.7); D.base = tour < 1 ? 'leap' : Math.sin(tour * 0.9) > 0.35 ? 'glide' : 'fly'; if (tour > 11 && !busy) { to('leap'); leapTo = spotNear(28, 36); st = 1; }
   }
 
-  // ---------------------------------------------------------------- 공격. 규칙의 '얼음 공격' 하나를 상황에 맞는 모습으로 보여 준다
-  function aimLine(p, len, w) { a.set(PL.pos.x - p.x, 0, PL.pos.z - p.z); var l = a.length() || 1; return { x: p.x, z: p.z, dx: a.x / l, dz: a.z / l, l: Math.max(len, l + 14), w: w }; }
+  // ---------------------------------------------------------------- 공격. 동작과 판정은 nv-attacks.js, 여기서는 지금 할 수 있는 공격으로 바꿔 넘긴다
+  var breathL = null, sky = 0, whiteK = 0, stream = null;
+  var tools = { jolt: jolt, later: later, breathe: function (L) { breathD = breathT = 1.25; breathL = L; }, stream: function (p, q, k) { if (!p) { if (stream) WD.breath(a, b, 0); stream = null; return; } stream = 1; WD.breath(p, q, k); }, white: function (k) { whiteK = k; }, land: function (p) { leapTo = p; } };
   function cast(f) {
-    var ph = f.phase, d = far(), t, z = []; atk = { t: 0, w: f.ice.until - f.ice.from, jump: false }; act++;
-    if (state === 'leap' || state === 'crouch') t = 'slam'; else if (ph === 1) t = d < 27 && act % 2 === 0 ? 'sweep' : 'breath'; else if (ph === 2) t = d < 24 ? (act % 2 ? 'stomp' : 'breath') : act % 2 ? 'rift' : 'breath'; else if (ph === 3) t = act % 2 ? 'storm' : 'breath'; else t = D.air ? (act % 3 === 0 ? 'storm' : 'dive') : ['stomp', 'breath', 'rift'][act % 3];
-    atk.type = t; atk.mark = 'mouth'; atk.hint = '푸른 구역 밖으로 피하세요';
-    if (t === 'breath') { DR.spot('mouth', b); atk.line = aimLine(b, 40, 4.2); DR.act('inhale', atk.w); }
-    else if (t === 'rift') { DR.spot('footL', b); atk.line = aimLine(b, 40, 3.8); DR.act('rear', atk.w); }
-    else if (t === 'sweep') { DR.spot('hip', b); z.push({ x: b.x, z: b.z, r: 31 }); atk.jump = true; atk.hint = '꼬리가 닿는 순간 뛰어넘으세요'; DR.act('coil', atk.w); }
-    else if (t === 'stomp') { DR.spot('footL', b); DR.spot('footR', c); z.push({ x: (b.x + c.x) / 2, z: (b.z + c.z) / 2, r: Math.min(24, Math.max(15, d + 3)) }); atk.jump = true; atk.hint = '멀어지거나, 닿는 순간 뛰어넘으세요'; DR.act('rear', atk.w); }
-    else if (t === 'slam') { a.set(PL.pos.x - D.pos.x, 0, PL.pos.z - D.pos.z).normalize(); leapTo = { x: PL.pos.x - a.x * 19, z: PL.pos.z - a.z * 19 }; z.push({ x: PL.pos.x, z: PL.pos.z, r: 11 }); atk.jump = false; }
-    else if (t === 'storm') { z.push({ x: PL.pos.x, z: PL.pos.z, r: 5.5 }); for (var i = 0; i < 6; i++) { var q = i / 6 * 6.283 + Math.random(), r = rnd(9, 21); z.push({ x: PL.pos.x + Math.cos(q) * r, z: PL.pos.z + Math.sin(q) * r, r: rnd(3.6, 5) }); } DR.act('call', atk.w); atk.mark = 'heart'; }
-    else { atk.line = aimLine(D.pos, 70, 6.5); atk.line.l = far() + 45; D.goal = { x: D.pos.x + atk.line.dx * (far() + 48), z: D.pos.z + atk.line.dz * (far() + 48) }; D.speed = 38; D.high = -1; D.base = 'glide'; D.spin = 3; }
-    atk.zones = z; say('inhale');
+    if (!f.ice) return;                                    // 공격을 고른 바로 그 순간에 페이즈가 끝났다
+    var id = f.ice.move, big = window.NV.RULES.moves[id].big; if (!big) { if (state === 'leap' || state === 'crouch') id = 'slam'; else if (D.air && f.phase === 4) id = ['dive', 'storm', 'lance', 'chase'][sky++ % (f.tier.chain > 1 ? 4 : 2)]; }
+    f.ice.move = id; breathT = 0; AT.start(id);
   }
-  function strike() {                                      // 예고가 끝난 순간
-    var t = atk.type, i, n; WD.zones(null, null, 0); D.spin = 1;
-    if (t === 'breath') { DR.act('breath', 1.35); breathD = breathT = 1.25; bDir.set(atk.line.dx, 0, atk.line.dz); breathL = atk.line; say('breath'); }
-    else if (t === 'rift') { DR.act('stomp', 0.7); a.set(atk.line.x, 0, atk.line.z); ground(a, 0.3); WD.ring(a, 12, 2, 0.8, 0.7); jolt(a, 0.9); say('land'); (function (L) { for (i = 0; i < 9; i++) (function (i) { later(i * 0.045, function () { var x = L.x + L.dx * (i + 0.7) / 9 * L.l, z = L.z + L.dz * (i + 0.7) / 9 * L.l; WD.spikes(x, z, 3.2, 5, 3.6); WD.puff(ground(a.set(x, 0, z), 0.5), { n: 4, v: 5, s: 1, grow: 3, d: 0.9, a: 0.4, up: 3 }); }); })(i); })(atk.line); say('icebreak'); }
-    else if (t === 'sweep') { DR.act('sweep', 0.85); DR.spot('hip', a); ground(a, 0.3); WD.ring(a, 33, 2.4, 0.75, 1); WD.puff(a, { n: 40, v: 26, s: 1.8, grow: 5, d: 1.1, a: 0.4, flat: 1, jit: 6 }); say('sweep'); jolt(a, 0.8); }
-    else if (t === 'stomp') { DR.act('stomp', 0.8); n = atk.zones[0]; ground(a.set(n.x, 0, n.z), 0.3); WD.ring(a, n.r + 2, 3.2, 0.8, 1.1); WD.spikes(n.x, n.z, n.r * 0.85, 22, 3); WD.chunks(a, 30, 15, 0.6, 0.6); WD.puff(a, { n: 26, v: 16, s: 2, grow: 6, d: 1.4, a: 0.45, flat: 1, jit: 4 }); say('land'); jolt(a, 1.3); }
-    else if (t === 'slam') { n = atk.zones[0]; ground(a.set(n.x, 0, n.z), 0.3); WD.ring(a, n.r + 3, 4, 0.9, 1); WD.spikes(n.x, n.z, n.r, 20, 3.2); WD.chunks(a, 24, 14, 0.6, 0.6); say('land'); jolt(a, 1.1); }
-    else if (t === 'storm') atk.zones.forEach(function (z, i) { later(i * 0.05, function () { ground(a.set(z.x, 0, z.z), 0.3); WD.spikes(z.x, z.z, z.r * 0.9, 7, 4.6); WD.ring(a, z.r + 1, 5, 0.6, 0.7); WD.puff(a, { n: 7, v: 7, s: 1.3, grow: 4, d: 1, a: 0.4, up: 5 }); jolt(a, 0.5); if (i % 2 === 0) say('icebreak'); }); });
-    else { for (i = 0; i < 8; i++) { a.set(atk.line.x + atk.line.dx * atk.line.l * i / 8, 0, atk.line.z + atk.line.dz * atk.line.l * i / 8); ground(a, 0.6); WD.puff(a, { n: 7, v: 15, s: 2, grow: 6, d: 1.4, a: 0.42, flat: 1, jit: 4 }); if (i % 2) WD.spikes(a.x, a.z, 4.5, 3, 2.4); } say('flap'); jolt(PL.pos, 0.8); }
-    atk = null;
-  }
-  var breathL = null;
-  function cancel() { if (!atk) return; WD.zones(null, null, 0); D.spin = 1; DR.spot(atk.mark, a); WD.chunks(a, 24, 9, 0.35, 0.4); WD.puff(a, { n: 16, v: 9, s: 0.9, grow: 3, d: 0.8, a: 0.6 }); WD.flash(a, 1.4); if (atk.type !== 'slam' && atk.type !== 'dive') DR.act('', 0); atk = null; }
-  api.safe = function () {
-    if (!atk) return true; if (atk.jump && PL.airborne()) return true; var p = PL.pos, i;
-    if (atk.line) { var L = atk.line, x = p.x - L.x, z = p.z - L.z, u = x * L.dx + z * L.dz, w = Math.abs(x * -L.dz + z * L.dx); return !(u > -1 && u < L.l && w < L.w + 0.2); }
-    for (i = 0; i < atk.zones.length; i++) { var q = atk.zones[i], dx = p.x - q.x, dz = p.z - q.z; if (dx * dx + dz * dz < q.r * q.r) return false; } return true;
-  };
-  api.hint = function () { return atk ? atk.hint : ''; }; api.danger = function () { return atk && !api.safe(); };
+  function cancel() { AT.cancel(); }
+  api.white = function () { return whiteK; };              // 화면을 덮는 눈빛 (nv-stage.js 가 그린다)
+  api.hint = function () { return AT.hint(); }; api.danger = function () { return AT.danger(); };
 
   // ---------------------------------------------------------------- 조준
   api.point = V();
-  function off(p, r, slack) { a.copy(p).sub(PL.eye); var d = a.length(); return Math.acos(Math.max(-1, Math.min(1, a.dot(PL.dir) / d))) - Math.atan(r / d) - slack; }
+  function off(p, r, slack, e, u) { a.copy(p).sub(e || PL.eye); var d = a.length(); return Math.acos(Math.max(-1, Math.min(1, a.dot(u || PL.dir) / d))) - Math.atan(r / d) - slack; }
   function ray() {                                         // 시선에 가장 먼저 닿는 몸의 지점
     var h = DR.hits(), best = null, bd = 1e9, sl = PL.touch ? 0.055 : 0.02; h.forEach(function (o) { var d = o.p.distanceTo(PL.eye); if (d - o.r < bd && off(o.p, o.r, sl) < 0) { best = o; bd = d - o.r; } });
     if (!best) return null; a.copy(best.p).sub(PL.eye); var t = Math.max(1, a.dot(PL.dir)); api.point.copy(PL.eye).addScaledVector(PL.dir, t); var m = api.point.distanceTo(best.p); if (m > best.r * 0.8) api.point.lerp(best.p, 1 - best.r * 0.8 / m); api.point.addScaledVector(PL.dir, -Math.min(best.r * 0.6, t * 0.4)); return best;
   }
+  var e2 = V(), u2 = V(), m2 = new T3.Matrix4();
+  function mirror() {                                      // 분신이 진짜보다 앞에서 맞는가. 시선을 거꾸로 돌려 진짜 몸에 대어 본다. 돌려주는 것: 분신 번호 또는 -1(진짜) · null(빗나감)
+    var l = AT.mirrors(), h = DR.hits(), best = null, bd = 1e9; if (!l) return null; [{ gone: false }].concat(l).forEach(function (o, i) { if (o.gone) return; e2.copy(PL.eye); u2.copy(PL.dir); if (i) { m2.copy(o.m).invert(); e2.applyMatrix4(m2); u2.transformDirection(m2); } h.forEach(function (q) { var d = q.p.distanceTo(e2) - q.r; if (d < bd && off(q.p, q.r, PL.touch ? 0.055 : 0.02, e2, u2) < 0) { bd = d; best = i - 1; } }); }); return best;
+  }
   api.weakSpot = function (f, out) { return weak ? DR.spot(weak, out) : null; };
-  api.iceSpot = function (f, out) { return atk ? DR.spot(atk.mark, out) : null; };
+  api.iceSpot = function (f, out) { return AT.mark(out); };
   api.aim = function () {
-    var f = fight, sl = PL.touch ? 0.075 : 0.04, i = f.ice && atk ? off(DR.spot(atk.mark, c), 1.5, sl) : 9, w = f.weak && weak ? off(DR.spot(weak, b), 1.5, sl) : 9;
-    if (i < 0 && i <= w) { api.point.copy(DR.spot(atk.mark, c)); return 'ice'; } if (w < 0) { api.point.copy(DR.spot(weak, b)); return 'weak'; } return ray() ? 'body' : null;
+    var f = fight, sl = PL.touch ? 0.075 : 0.04, mk = AT.mark(c), i = mk ? off(c, 1.5, sl) : 9, w = f.weak && weak ? off(DR.spot(weak, b), 1.5, sl) : 9;
+    if (AT.mirrors()) { var n = mirror(); if (n === null) return null; if (n >= 0) { AT.struck(n); return null; } ray(); AT.struck(-1); return 'body'; }
+    if (i < 0 && i <= w) { api.point.copy(AT.mark(c)); return 'ice'; } if (w < 0) { api.point.copy(DR.spot(weak, b)); return 'weak'; } return ray() ? 'body' : null;
   };
-  api.onTarget = function () { return !!ray(); };
+  api.onTarget = function () { return AT.mirrors() ? mirror() !== null : !!ray(); };
   function pickWeak() {                                    // 지금 보이는 곳 가운데 하나를 고른다
     var list = ['heart', 'brow', 'throat', 'wingL', 'mouth', 'neck', 'wingR', 'back', 'tail'].sort(function () { return Math.random() - 0.5; }), h = DR.hits(), eye = PL.eye, pick = null;
     list.some(function (n) { DR.spot(n, b); var d = b.distanceTo(eye); if (b.y < WD.height(b.x, b.z) + 0.6) return false; a.copy(b).sub(eye).divideScalar(d); var clear = h.every(function (o) { c.copy(o.p).sub(eye); var t = c.dot(a); if (t > d - o.r * 1.3 || t < 0) return true; return c.addScaledVector(a, -t).length() > o.r * 0.8; }); if (clear) pick = n; return clear; }); weak = pick || 'heart';
@@ -129,11 +114,11 @@
   // ---------------------------------------------------------------- 규칙이 알려 온 일
   var fight = null;
   api.begin = function (f) {
-    fight = f; f.aim = api.aim; f.safe = api.safe; DR.reset(); PL.reset(); atk = weak = null; breathT = 0; queue = []; last = 0; over = 0; act = 0; step = 0; ang = 1.2; D.spin = 1; to('ground'); next = 3; WD.zones(null, null, 0); WD.breath(a, b, 0); WD.mood(0, true); WD.lift(0);
+    fight = f; f.aim = api.aim; f.looking = api.onTarget; DR.reset(); PL.reset(); AT.begin(f, tools); weak = null; whiteK = 0; stunned = false; WD.veil(0, true); breathT = 0; queue = []; last = 0; over = 0; act = 0; step = 0; ang = 1.2; D.spin = 1; to('ground'); next = 3; WD.breath(a, b, 0); WD.mood(0, true); WD.lift(0);
     // 등장: 눈에 덮인 산등성이로 보이던 것이 숨을 쉰다
     var p0 = V(25, 2.4, -4), p1 = V(9, 1.7, 9); if (!WD.calm) film(5.2, function (t, k) { eyeP.lerpVectors(p0, p1, ss(0, 0.85, k)); ground(eyeP, 1.5 + 1.2 * k); DR.spot('head', lookP); lookP.y += 1.2 + 2.2 * (1 - k); }, true);
   };
-  api.leave = function () { fight = null; atk = null; cine = null; queue = []; weak = null; breathT = 0; WD.zones(null, null, 0); WD.breath(a, b, 0); DR.reset(); PL.reset(); WD.mood(0); WD.lift(0); to('ground'); last = 0; };
+  api.leave = function () { fight = null; AT.stop(); WD.veil(0, true); cine = null; queue = []; weak = null; breathT = 0; WD.breath(a, b, 0); DR.reset(); PL.reset(); WD.mood(0); WD.lift(0); to('ground'); last = 0; };
   function change(e) {                                     // 페이즈가 끝났다: 전환 연출
     cancel(); breathT = 0; WD.breath(a, b, 0); queue = []; weak = null; D.goal = null; var n = last = e.from + 1; DR.spot('heart', a); WD.chunks(a, 44, 16, 0.32, 0.3); WD.puff(a, { n: 40, v: 18, s: 1.6, grow: 6, d: 1.6, a: 0.5 }); WD.flash(a, 2);
     if (n === 1) { D.base = 'stir'; WD.mood(1); later(0.35, function () { D.base = 'wake'; }); later(0.8, function () { DR.act('roar', 1.7); say('roar'); ground(a.copy(D.pos), 0.4); WD.ring(a, 46, 3, 1.5, 0.7); WD.puff(a, { n: 50, v: 24, s: 2.4, grow: 7, d: 1.8, a: 0.4, flat: 1, jit: 8 }); jolt(null, 0.8); }); film(2.7, function (t, k) { orbit(-0.55 + 0.35 * k, 25, 3 + 1.5 * k, 'throat'); }); }
@@ -152,22 +137,22 @@
     } else if (t === 'hit') {
       var k = e.kind === 'burst' ? 3 : e.kind === 'weak' ? 1.7 : e.kind === 'crit' ? 1.3 : 0.7, col = new T3.Color(hue).convertSRGBToLinear(); e.point = api.point.clone(); e.pos = WD.screen(e.point, {}); if (!e.pos.front) e.pos = null;
       WD.chunks(e.point, 5 * k + 2, 5 + 4 * k, 0.10 + 0.13 * k, 0.3); WD.puff(e.point, { n: 6 * k, v: 4 * k + 2, s: 0.35 * k + 0.2, grow: 1.4 * k, d: 0.5, a: 0.85, c: [col.r + 0.25, col.g + 0.25, col.b + 0.25] }); WD.puff(e.point, { n: 5 * k, v: 5 * k, s: 0.4, grow: 1.6, d: 0.8, a: 0.5, g: 4 }); if (e.kind !== 'normal') { WD.flash(e.point, 0.4 * k); WD.ring(e.point, 2.6 * k, 0.8 * k, 0.45, 0.8, [col.r + 0.2, col.g + 0.2, col.b + 0.2]); } if (k > 1.5) jolt(null, 0.25 * k);
-    } else if (t === 'weak') pickWeak(); else if (t === 'ice') cast(f); else if (t === 'icebreak') { api.point.copy(DR.spot(atk ? atk.mark : 'mouth', a)); e.pos = WD.screen(api.point, {}); cancel(); }
-    else if (t === 'freeze' || t === 'dodge') { if (atk) strike(); if (t === 'freeze') WD.puff(PL.eye, { n: 14, v: 2, s: 0.4, grow: 1.2, d: 1.2, a: 0.4, jit: 1.2 }); }
+    } else if (t === 'weak') pickWeak(); else if (t === 'ice') cast(f); else if (t === 'icebreak') { api.point.copy(iceP); e.pos = WD.screen(api.point, {}); cancel(); }
+    else if (t === 'stun') { DR.act('land', 1.2); say('stun'); DR.spot('hip', a); ground(a, 0.3); WD.ring(a, 26, 3, 1, 0.8); WD.puff(a, { n: 34, v: 15, s: 2, grow: 6, d: 1.5, a: 0.45, flat: 1, jit: 6 }); jolt(a, 1.1); }
     else if (t === 'phase') change(e);
     else if (t === 'start') { last = e.phase; next = 1.6; D.goal = null; if (e.phase === 3) { to('hover'); ang = Math.atan2(D.pos.z, D.pos.x); } else if (e.phase === 4) { leapTo = spotNear(28, 34); to('leap'); st = 1; D.speed = 24; } else to('ground'); }
     else if (t === 'win') { cancel(); queue = []; weak = null; breathT = 0; WD.breath(a, b, 0); D.goal = null; over = 0.001; D.high = 0; D.base = D.air ? 'flare' : 'dead'; DR.act('roar', 1); say('roar'); DR.spot('heart', a); WD.flash(a, 3); WD.chunks(a, 60, 20, 0.35, 0.3); jolt(null, 1); film(7, function (t, k) { orbit(0.7 - 0.7 * k, 26 + 6 * k, 3.5 + 5 * k, t < 3 ? 'neck' : 'hip'); lookP.y += 1 + 9 * ss(0.5, 1, k); }); later(2.2, function () { WD.mood('dawn'); }); }
     else if (t === 'lose') { cancel(); queue = []; weak = null; D.goal = null; over = 0.001; D.high = 0; film(6, function (t, k) { orbit(0.9 - 0.4 * k, 27, 4, 'head'); }); }
   };
-  var rollS = 1;
+  var rollS = 1, iceP = V();
 
   api.update = function (f, dt, L, heal) {
-    time += dt; D.face.copy(PL.eye); var i;
+    time += dt; D.face.copy(AT.look() || PL.eye); var i;
     if (dt > 0) {
       for (i = queue.length - 1; i >= 0; i--) { var q = queue[i]; q.t -= dt; if (q.t <= 0) { queue.splice(i, 1); q.f(); } }
       if (f.on && f.over) { over += dt; if (D.air && D.alt < 0.6) landed(true); if (!D.air) D.base = f.over === 'win' ? 'dead' : over > 2.4 ? 'sleep' : 'stir'; D.goal = null; }
-      else if (f.on && f.trans <= 0 && !api.busy()) { if (atk) { atk.t += dt; if (atk.t > atk.w + 0.4) { WD.zones(null, null, 0); atk = null; } } brain(f, dt); } else if (!f.on) { D.base = 'sleep'; }
-      if (atk) WD.zones(atk.zones, atk.line, clamp(atk.t / atk.w));
+      else if (f.on && f.trans <= 0 && !api.busy()) { brain(f, dt); AT.update(dt); var mk = AT.mark(c); if (mk) iceP.copy(c); } else if (!f.on) { D.base = 'sleep'; }
+      whiteK = Math.max(0, whiteK - dt * 1.1);
       if (breathT > 0) {                                   // 얼음 숨결: 입에서 나와 땅을 훑는다
         breathT -= dt; var u = 1 - breathT / breathD; DR.spot('mouth', bFrom); bTo.set(breathL.x + breathL.dx * breathL.l * (0.25 + 0.75 * ss(0, 0.55, u)), 0, breathL.z + breathL.dz * breathL.l * (0.25 + 0.75 * ss(0, 0.55, u))); ground(bTo, 0.2); WD.breath(bFrom, bTo, ss(0, 0.12, u) * (1 - ss(0.75, 1, u))); if (Math.random() < dt * 16) WD.spikes(bTo.x, bTo.z, 2.6, 2, 2.2); if (breathT <= 0) WD.breath(bFrom, bTo, 0);
       }
