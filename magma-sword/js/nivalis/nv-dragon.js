@@ -16,10 +16,10 @@
 
   // ---------------------------------------------------------------- 재질
   U = { uT: { value: 0 }, uGlow: { value: new T3.Color(0x5aaae6) }, uSnow: { value: 1 }, uBreak: { value: 0 }, uIce: { value: 0 }, uCrack: { value: 0 }, uOpen: { value: 0 }, uHeart: { value: 0.3 }, uEdge: { value: 1 }, uFlow: { value: 0 },
-    uFlash: { value: 0 }, uHit: { value: new T3.Vector3() }, uHitK: { value: 0 }, uHitC: { value: new T3.Color(0xff7a28) }, uGone: { value: 0 }, uMouth: { value: 0 }, uGray: { value: 0 } };
+    uFlash: { value: 0 }, uHit: { value: new T3.Vector3() }, uHitK: { value: 0 }, uHitC: { value: new T3.Color(0xff7a28) }, uGone: { value: 0 }, uMouth: { value: 0 }, uGray: { value: 0 }, uSunD: { value: new T3.Vector3(0, 1, 0) }, uSunC: { value: new T3.Color(0, 0, 0) }, uHor: { value: new T3.Color(0, 0, 0) } };
   var NOISE = 'float nh(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}\n' +
     'float nn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(nh(i),nh(i+vec3(1,0,0)),f.x),mix(nh(i+vec3(0,1,0)),nh(i+vec3(1,1,0)),f.x),f.y),mix(mix(nh(i+vec3(0,0,1)),nh(i+vec3(1,0,1)),f.x),mix(nh(i+vec3(0,1,1)),nh(i+vec3(1,1,1)),f.x),f.y),f.z);}\n';
-  var HEAD = 'uniform float uT,uSnow,uBreak,uIce,uCrack,uOpen,uHeart,uEdge,uFlow,uFlash,uHitK,uGone,uMouth,uGray;uniform vec3 uGlow,uHit,uHitC;varying vec3 vObj,vWld;varying vec2 vSd;\n';
+  var HEAD = 'uniform float uT,uSnow,uBreak,uIce,uCrack,uOpen,uHeart,uEdge,uFlow,uFlash,uHitK,uGone,uMouth,uGray;uniform vec3 uGlow,uHit,uHitC,uSunD,uSunC,uHor;varying vec3 vObj,vWld;varying vec2 vSd;\n';
   // kind: head · body · belly · leaf · plume · crystal · eye.  uv2 = (난수, 머리에서 꼬리까지의 위치)
   function dress(m, kind, mask) {
     m.onBeforeCompile = function (s) {
@@ -32,12 +32,13 @@
       var snow = 'vec3 wn=inverseTransformDirection(normal,viewMatrix);float sn=0.;if(uSnow>.01)sn=uSnow*smoothstep(.18,.60,wn.y+.45*(nn(vWld*.9)-.5)+.2*(nn(vWld*4.)-.5));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.87,.96),sn);\n';
       var ice = 'float lum=dot(diffuseColor.rgb,vec3(.3,.5,.2));diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.30,.52,.72),vec3(.80,.93,1.),lum*1.3),uIce*.42);\n';
       var crack = 'float ck=0.;if(uCrack>.01){float c1=abs(nn(vObj*1.7+7.)-.5),c2=abs(nn(vObj*4.1+3.)-.5);ck=smoothstep(.035,.0,c1)+.6*smoothstep(.03,.0,c2);}float pul=.75+.25*sin(uT*2.4-vSd.y*30.);\n';
+      var THRU = 'vec3 vw=normalize(vWld-cameraPosition);float bk_=max(dot(-wn,uSunD),0.),fw=pow(max(dot(vw,uSunD),0.),3.);vec3 iri=.5+.5*cos(6.2832*(fr*1.1+ty*.45+vSd.x)+vec3(0.,2.1,4.2));totalEmissiveRadiance+=uSunC*vec3(.13,.50,.50)*(bk_*.22+fw*.45)*(.25+.75*ty)*L*(1.-sn)+iri*uHor*fr*.55*(1.-sn);';
       var em = {
         head: 'diffuseColor.rgb*=vec3(.66,.70,.76);\n' + ice + snow + crack + 'totalEmissiveRadiance*=uEdge*(1.-sn);totalEmissiveRadiance+=uGlow*(ck*uCrack*.9*pul*(1.-sn)+fr*(.10+.25*uIce))+uGlow*uMouth*1.6*smoothstep(.02,.30,diffuseColor.r-diffuseColor.g*1.25)*step(vObj.z,24.2);',
-        body: 'vec3 mk=texture2D(tMask,vUv).rgb;diffuseColor.rgb*=(.30+.72*mk.r)*(.78+.34*mk.g)*vec3(.62,.74,.74);\n' + ice + snow + crack + 'float back=smoothstep(.5,.0,abs(vUv.x-.5));float band=.45+.55*sin(uT*1.1-vSd.y*46.);totalEmissiveRadiance+=uGlow*((mk.b*back*(.20+.35*band)*uEdge+ck*uCrack*1.3*pul)*(1.-sn)+fr*(.08+.2*uIce));',
+        body: 'float L=.5,ty=.6;vec3 mk=texture2D(tMask,vUv).rgb;diffuseColor.rgb*=(.30+.72*mk.r)*(.78+.34*mk.g)*vec3(.62,.74,.74);\n' + ice + snow + crack + 'float back=smoothstep(.5,.0,abs(vUv.x-.5));float band=.45+.55*sin(uT*1.1-vSd.y*46.);totalEmissiveRadiance+=uGlow*((mk.b*back*(.20+.35*band)*uEdge+ck*uCrack*1.3*pul)*(1.-sn)+fr*(.08+.2*uIce));',
         belly: 'diffuseColor.rgb*=vec3(.62,.64,.78);\n' + ice + snow + crack + 'totalEmissiveRadiance+=uGlow*(ck*uCrack*1.0*pul+fr*(.10+.2*uIce)+vUv.y*vUv.y*.05*uEdge);',
-        leaf: 'diffuseColor.rgb*=mix(vec3(.46,.66,.50),vec3(.38,.80,.70),vUv.y*(.4+.9*fract(vSd.x*7.)));\n' + ice + snow + 'float tip=vUv.y;totalEmissiveRadiance*=uEdge*(.55+.45*sin(uT*1.3-vSd.y*24.+vSd.x*3.))*(1.-sn*.85);totalEmissiveRadiance+=diffuseColor.rgb*(.05+.16*tip)*(1.-sn*.7)+uGlow*fr*(.05+.16*uIce);',
-        plume: 'diffuseColor.rgb*=vec3(.30,.78,.86);\n' + ice + snow + 'totalEmissiveRadiance*=uEdge*(1.05+.35*sin(uT*1.7-vUv.y*5.+vSd.x*20.))*(1.-sn*.8);totalEmissiveRadiance+=diffuseColor.rgb*.22*(1.-sn*.6)+uGlow*fr*(.22+.2*uIce);diffuseColor.a=clamp(mix(.90,.62,vUv.y)+fr*.4+sn,0.,1.);',
+        leaf: 'float L=dot(diffuseColor.rgb,vec3(.3,.5,.2)),qx=abs(vUv.x-.5)*2.,ty=vUv.y,barb=.5+.5*sin((ty*34.+qx*13.)*3.1416),rv=fract(vSd.x*7.);vec3 lc=mix(vec3(.012,.050,.070),mix(vec3(.10,.34,.36),vec3(.32,.55,.60),rv*.8),smoothstep(.0,1.,ty*.95+.12*(rv-.5)));lc=mix(lc,lc*vec3(.80,.72,1.45),smoothstep(.25,.95,vSd.y)*.8);diffuseColor.rgb=lc*(.40+1.15*L)*(.80+.30*barb)+vec3(.12,.17,.19)*smoothstep(.09,.0,qx)*(1.-ty*.6);\n' + ice + snow + 'float tip=vUv.y;totalEmissiveRadiance*=uEdge*(.55+.45*sin(uT*1.3-vSd.y*24.+vSd.x*3.))*(1.-sn*.85);totalEmissiveRadiance+=diffuseColor.rgb*(.05+.16*tip)*(1.-sn*.7)+uGlow*fr*(.05+.16*uIce);' + THRU,
+        plume: 'float L=.35+dot(diffuseColor.rgb,vec3(.3,.5,.2)),ty=vUv.y;diffuseColor.rgb*=mix(vec3(.12,.36,.50),vec3(.42,.80,.92),ty);\n' + ice + snow + 'totalEmissiveRadiance*=uEdge*(1.05+.35*sin(uT*1.7-vUv.y*5.+vSd.x*20.))*(1.-sn*.8);totalEmissiveRadiance+=diffuseColor.rgb*.22*(1.-sn*.6)+uGlow*fr*(.22+.2*uIce);diffuseColor.a=clamp(mix(.92,.60,vUv.y)+fr*.4+sn,0.,1.);' + THRU,
         crystal: 'float hrt=step(.99,vSd.x),tooth=step(.978,vSd.x)*(1.-hrt),lid=step(.895,vSd.x)*step(vSd.x,.905);\n' + snow + 'float inn=pow(max(0.,dot(normal,V)),2.);diffuseColor.rgb=mix(diffuseColor.rgb*mix(vec3(.30,.62,.74),vec3(.72,1.,1.05),vUv.y),diffuseColor.rgb*vec3(.35,.62,.86),inn*.45*(1.-tooth)*(1.-lid));totalEmissiveRadiance+=(diffuseColor.rgb*(.10+.16*vUv.y)+uGlow*(.30*fr+.05+.18*uIce*vUv.y))*uEdge*(1.-tooth*.8)*(1.-sn*.7)*(1.-lid*.9)+tooth*uGlow*uMouth*.4;' +
           'totalEmissiveRadiance=mix(totalEmissiveRadiance,mix(uGlow,vec3(1.),.10+.5*pow(max(0.,normal.z),6.)+.3*fr)*uHeart*(.30+.5*max(0.,dot(normal,normalize(vec3(-.4,.6,.7))))),hrt);',
         eye: 'vec2 e=(vUv-.5)*2.;float ld=smoothstep(uOpen*.60-.03,uOpen*.60+.03,abs(e.y));totalEmissiveRadiance=mix(diffuseColor.rgb*(.75+.75*smoothstep(.5,.4,length(e))*(.8+uCrack+.8*uIce)),vec3(0.),ld);diffuseColor.rgb=mix(diffuseColor.rgb*.4,mix(vec3(.20,.13,.42),vec3(.8,.87,.96),uSnow*.6),ld);'
@@ -45,7 +46,7 @@
       var fs = HEAD + NOISE + (mask ? 'uniform sampler2D tMask;\n' : '') + s.fragmentShader;
       // 비늘잎과 결정은 난수가 uBreak 보다 작으면 빛나는 가장자리를 남기며 떨어져 나간다
       if (fin || kind === 'crystal') fs = fs.replace('#include <map_fragment>', 'float bk=-1.;if(uBreak>.01){bk=' + (kind === 'crystal' ? '(vSd.x<.89?uBreak*.62:0.)' : 'uBreak*.62') + '*1.05-vSd.x+.10*(nn(vWld*2.5)-.5);if(bk>0.)discard;}\n#include <map_fragment>');
-      fs = fs.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + veil + em + (fin ? 'totalEmissiveRadiance+=uGlow*smoothstep(-.05,.0,bk)*step(.01,uBreak)*1.2;' : '') + '\nfloat hd=length(vWld-uHit);totalEmissiveRadiance+=uHitC*uHitK*smoothstep(3.6,.0,hd)*1.3+vec3(.55,.8,1.)*uFlash;');
+      fs = fs.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + veil + em + (fin ? 'totalEmissiveRadiance+=uGlow*smoothstep(-.05,.0,bk)*step(.01,uBreak)*1.2;' : '') + '\nfloat hd=length(vWld-uHit);totalEmissiveRadiance+=uHitC*uHitK*pow(smoothstep(3.6,.0,hd),2.)*1.1+vec3(.55,.8,1.)*uFlash;');
       // 최후에는 눈으로 흩어진다
       s.fragmentShader = fs.replace('#include <dithering_fragment>', '#include <dithering_fragment>\nvec3 oc=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11))),uGray);' +
         'if(uGone>0.){float g=nn(vWld*1.5+vec3(0.,-uT*.4,0.))*.75+nn(vWld*5.)*.25;float lim=uGone*1.35-.05-.012*vWld.y;if(g<lim)discard;oc+=vec3(.8,.95,1.)*smoothstep(lim+.08,lim,g);}gl_FragColor.rgb=oc;');
@@ -73,6 +74,7 @@
       if (o.isBone) { B[o.name] = { o: o, n: o.name }; return; } if (!o.isMesh) return;
       var n = o.name.split('_L'), l = +n[1]; o.material = mats[o.material.name]; o.frustumCulled = false; o.visible = false; lods[l].push(o); if (o.morphTargetInfluences) morph.push(o); if (!LOW) { o.castShadow = n[0] !== 'Eye' && n[0] !== 'Plume'; o.receiveShadow = n[0] !== 'Eye'; } if (n[0] === 'Plume') o.renderOrder = 2;
     });
+    if (WD.U) { U.uSunD.value = WD.sun; U.uSunC = WD.U.uSunC; U.uHor = WD.U.uHor; }
     root = new T3.Group(); root.add(model); root.updateMatrixWorld(true); WD.scene.add(root);
     Object.keys(B).forEach(function (n) {                  // 뼈의 처음 회전과 자리. 이후 회전은 모두 '처음에서 얼마나 돌았나'(d)로 다룬다
       var b = B[n], p = b.o.parent; b.p = b.o.getWorldQuaternion(new T3.Quaternion()); b.pi = b.p.clone().invert(); b.pos = b.o.getWorldPosition(new T3.Vector3()); b.par = p && p.isBone ? B[p.name] : null; b.d = new T3.Quaternion(); b.w = new T3.Vector3(); b.off = b.pos.clone(); if (b.par) b.off.sub(b.par.o.getWorldPosition(v)); b.dir = new T3.Vector3(0, 1, 0).applyQuaternion(b.p); b.base = b.par ? b.par.o.getWorldQuaternion(new T3.Quaternion()) : p.getWorldQuaternion(new T3.Quaternion()); b.bi = b.base.clone().invert();

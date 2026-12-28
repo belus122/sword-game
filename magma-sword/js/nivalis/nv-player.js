@@ -96,6 +96,8 @@
     made.then(function (h) { if (me === job) wear(h, lv); }, function (e) { console.warn('검 모델을 불러오지 못했습니다', e); });
   };
   function box(o) { var b = new T3.Box3(), g = new T3.Box3(), any = false; if (!o) return null; o.updateWorldMatrix(true, true); o.traverse(function (m) { if (m.isMesh && !m.userData.noShadow) { m.geometry.computeBoundingBox(); g.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); b.union(g); any = true; } }); return any ? b : null; }
+  // 빛만 더하는 재질이 손 그림의 투명도를 바꾸면 뒤의 전장을 가리는 띠가 생긴다. 알파는 건드리지 않게 한다
+  function glowOnly(m) { m.blending = T3.CustomBlending; m.blendSrc = T3.SrcAlphaFactor; m.blendDst = T3.OneFactor; m.blendSrcAlpha = T3.ZeroFactor; m.blendDstAlpha = T3.OneFactor; }
   function wear(h, lv) {
     if (sword) { slot.remove(sword.group); if (sword.dispose) sword.dispose(); } slot.position.set(0, 0, 0); slot.scale.set(1, 1, 1); slot.rotation.set(0, 0, 0); sword = h; h.group.position.set(0, 0, 0); h.group.rotation.set(0, 0, 0); h.update(0.01, 0);
     var inv = h.group; inv.removeFromParent(); inv.updateMatrixWorld(true); var gb = box(h.parts.grip) || (lv === 24 && box(h.parts.guard)) || new T3.Box3(new T3.Vector3(-0.08, -1, -0.08), new T3.Vector3(0.08, 0, 0.08)), bb = box(h.parts.blade) || gb, r = Math.max(0.03, Math.min(gb.max.x - gb.min.x, gb.max.z - gb.min.z) / 2), len = gb.max.y - gb.min.y;
@@ -105,6 +107,7 @@
     // 화면을 가리는 큰 장식(후광 · 날개 · 빛기둥)은 1인칭에서만 숨긴다
     inv.traverse(function (o) {
       if (o.isLight || o.isSprite || o.isPoints) { o.visible = false; return; } if (!o.isMesh) return; o.frustumCulled = false;
+      [].concat(o.material).forEach(function (mt) { if (mt.blending === T3.AdditiveBlending) glowOnly(mt); });
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); var b = new T3.Box3().copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld), x = Math.max(-b.min.x, b.max.x), z = Math.max(-b.min.z, b.max.z), low_ = b.min.y < gb.max.y + 0.45 && b.max.y < gb.max.y + 1.6, off_ = o.userData.noShadow || /^FX_/.test(o.name); if (o.isInstancedMesh) return;
       if (x > (low_ && !off_ ? 1.3 : 0.62) || z > (off_ ? 0.32 : 0.5) || (off_ && b.min.y > gb.max.y && b.min.x * b.max.x > 0 && x > 0.45)) o.visible = false;
     });
@@ -127,7 +130,7 @@
   // 칼끝이 지나간 빛의 띠
   var TN = 14, trail, tp = [], tm = [], heat = 0;
   function trailInit() { var g = new T3.BufferGeometry(), id = [], u = []; g.setAttribute('position', new T3.BufferAttribute(new Float32Array(TN * 6), 3)); for (var i = 0; i < TN; i++) { u.push(i / (TN - 1), 0, i / (TN - 1), 1); if (i < TN - 1) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); tp.push(new T3.Vector3()); tm.push(new T3.Vector3()); } g.setAttribute('uv', new T3.Float32BufferAttribute(u, 2)); g.setIndex(id);
-    trail = new T3.Mesh(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, side: T3.DoubleSide, blending: T3.AdditiveBlending, uniforms: { a: { value: 0 }, c: { value: new T3.Color() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform float a;uniform vec3 c;void main(){float e=pow(1.-u.y,2.);gl_FragColor=vec4(mix(c,vec3(1.),e*.7),a*pow(1.-u.x,1.3)*(.12+.88*e));}' })); trail.frustumCulled = false; HS.add(trail); }
+    trail = new T3.Mesh(g, new T3.ShaderMaterial({ transparent: true, depthWrite: false, side: T3.DoubleSide, blending: T3.CustomBlending, blendSrc: T3.SrcAlphaFactor, blendDst: T3.OneFactor, blendSrcAlpha: T3.ZeroFactor, blendDstAlpha: T3.OneFactor, uniforms: { a: { value: 0 }, c: { value: new T3.Color() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform float a;uniform vec3 c;void main(){float e=pow(1.-u.y,7.),s=.5+.5*sin(u.y*61.+sin(u.y*23.)*3.);e=e+.10*s*s*pow(1.-u.y,3.);gl_FragColor=vec4(mix(c,vec3(1.),e*.6)*(1.6+4.*e),a*pow(1.-u.x,1.4)*smoothstep(.0,.10,u.x)*e);}' })); trail.frustumCulled = false; HS.add(trail); }
 
   var breath = 0, froze = 0;
   api.update = function (dt, o) {                          // o: { free 조작 가능 · hide 손 내리기 · frozen · mood · frost }
@@ -143,7 +146,7 @@
     arm.position.set(REST[0] + cur[0] - sx_ + Math.cos(bob) * 0.016 * m + runK * 0.03 + sh - (tall ? 0.085 : 0), REST[1] + cur[1] + sy_ - Math.abs(Math.sin(bob)) * 0.018 * m + idle * 0.004 - land * 0.05 - low * 0.55 - runK * 0.05 - (onG ? 0 : -0.02) + (tall ? 0.02 : 0), REST[2] + cur[2] + runK * 0.04 - (tall ? 0.20 : 0));
     arm.rotation.set(REST[3] + cur[3] + sy_ * 1.6 + idle * 0.012 + Math.sin(bob * 2) * 0.015 * m - runK * 0.45, REST[4] + cur[4] - sx_ * 1.6 + runK * 0.25, REST[5] + cur[5] + sx_ * 2.2 + Math.cos(bob) * 0.025 * m + runK * 0.35, 'YXZ'); hold.scale.set(0.01, 0.01, 0.01);
     HC.aspect = window.innerWidth / window.innerHeight; HC.updateProjectionMatrix(); if (sword) sword.update(time, 0); if (o.key) { kl.color.copy(o.key); kl.intensity = o.ki; }
-    kl.position.set(-0.55, 0.42, 0.62).applyAxisAngle(tmp.set(0, 1, 0), -api.yaw); arm.updateMatrixWorld(true); reach();
+    kl.position.copy(WD.sun).applyAxisAngle(tmp.set(0, 1, 0), -api.yaw); arm.updateMatrixWorld(true); reach();
     heat = near(heat, anim && anim.t > 0.09 && anim.t < anim.s.d * 0.62 ? (anim.n === 'burst' ? 1 : anim.n === 'crit' ? 0.85 : 0.6) : 0, dt, 22); var l = tp.pop(), n = tm.pop(); tp.unshift(l.copy(tip).applyMatrix4(hold.matrixWorld)); tm.unshift(n.copy(mid).applyMatrix4(hold.matrixWorld));
     trail.visible = heat > 0.02; if (trail.visible) { var a = trail.geometry.attributes.position; for (var i = 0; i < TN; i++) { a.setXYZ(i * 2, tp[i].x, tp[i].y, tp[i].z); a.setXYZ(i * 2 + 1, tm[i].x, tm[i].y, tm[i].z); } a.needsUpdate = true; trail.material.uniforms.a.value = heat; trail.material.uniforms.c.value.set(api.hue(o.frost)).convertSRGBToLinear(); }
   };

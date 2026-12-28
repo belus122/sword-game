@@ -28,6 +28,8 @@
     if (cine) { cine.t += dt; if (cine.t >= cine.d) cine = null; else { cine.f(cine.t, cine.t / cine.d); b.copy(cam.position); a.copy(PL.dir).multiplyScalar(20).add(b); var k = cine.hold ? 1 - ss(cine.d - 1.1, cine.d, cine.t) : ss(0, 0.45, cine.t) * (1 - ss(cine.d - 0.7, cine.d, cine.t)); if (WD.calm) k = 0; cam.position.lerpVectors(b, eyeP, k); cam.position.y = Math.max(cam.position.y, WD.height(cam.position.x, cam.position.z) + 1); a.lerp(lookP, k); cam.lookAt(a); fov = 58 - 10 * k; back = 1 - k; } }
     if (!cine) back = Math.min(1, back + dt * 3);
     if (PL.running && !cine) fov = 63; var tall = cam.aspect < 1; if (tall) fov += 12; cam.fov += (fov - cam.fov) * Math.min(1, dt * 5); cam.updateProjectionMatrix();
+    WD.film(cine ? cine.hold ? 1 - ss(cine.d - 1.1, cine.d, cine.t) : ss(0, 0.45, cine.t) * (1 - ss(cine.d - 0.7, cine.d, cine.t)) : 0, cine ? cam.position.distanceTo(DR.spot('neck', b)) : 30);      // 연출 중에는 용에게 초점을 맞춘다
+    if (shake > 0.85) WD.punch(shake * 0.45);
     shake *= Math.pow(0.02, dt); if (shake > 0.004 && !WD.calm) { cam.position.x += (Math.random() - 0.5) * shake * 0.14; cam.position.y += (Math.random() - 0.5) * shake * 0.14; cam.rotation.z += (Math.random() - 0.5) * shake * 0.012; }
     cam.updateMatrixWorld(true);
   }
@@ -136,6 +138,7 @@
       later(big ? 0.28 : 0.09, function () { var hit = ray(); a.copy(PL.eye).addScaledVector(PL.dir, 3.2); a.y -= 0.35; if (hit) c.copy(api.point); else c.copy(PL.eye).addScaledVector(PL.dir, 42); var n = big ? 3 : 1; for (var i = 0; i < n; i++) WD.wave(a, c, big ? 5 : e.kind === 'crit' ? 2.1 : 1.3, roll + i * 0.75, hit ? Math.max(0.1, Math.min(0.24, a.distanceTo(c) / 220)) : 0.5, new T3.Color(hue).convertSRGBToLinear()); });
     } else if (t === 'hit') {
       var k = e.kind === 'burst' ? 3 : e.kind === 'weak' ? 1.7 : e.kind === 'crit' ? 1.3 : 0.7, col = new T3.Color(hue).convertSRGBToLinear(); e.point = api.point.clone(); e.pos = WD.screen(e.point, {}); if (!e.pos.front) e.pos = null;
+      WD.sparks(e.point, { n: 9 + 20 * k, v: 11 + 7 * k, up: 2, c: [col.r + 0.08, col.g + 0.08, col.b + 0.08], d: 0.55 + 0.15 * k }); WD.light(e.point, hue, 7 + 7 * k, 18 + 6 * k, 0.24 + 0.08 * k); if (e.kind !== 'normal') WD.blow(e.point, 0.28 * k);
       WD.chunks(e.point, 5 * k + 2, 5 + 4 * k, 0.10 + 0.13 * k, 0.3); WD.puff(e.point, { n: 6 * k, v: 4 * k + 2, s: 0.35 * k + 0.2, grow: 1.4 * k, d: 0.5, a: 0.85, c: [col.r + 0.25, col.g + 0.25, col.b + 0.25] }); WD.puff(e.point, { n: 5 * k, v: 5 * k, s: 0.4, grow: 1.6, d: 0.8, a: 0.5, g: 4 }); if (e.kind !== 'normal') { WD.flash(e.point, 0.4 * k); WD.ring(e.point, 2.6 * k, 0.8 * k, 0.45, 0.8, [col.r + 0.2, col.g + 0.2, col.b + 0.2]); } if (k > 1.5) jolt(null, 0.25 * k);
     } else if (t === 'weak') pickWeak(); else if (t === 'ice') cast(f); else if (t === 'icebreak') { api.point.copy(iceP); e.pos = WD.screen(api.point, {}); cancel(); }
     else if (t === 'stun') { DR.act('land', 1.2); say('stun'); DR.spot('hip', a); ground(a, 0.3); WD.ring(a, 26, 3, 1, 0.8); WD.puff(a, { n: 34, v: 15, s: 2, grow: 6, d: 1.5, a: 0.45, flat: 1, jit: 6 }); jolt(a, 1.1); }
@@ -164,7 +167,7 @@
     WD.render(back > 0.25 && f.on ? PL.hand : null);
   };
   var puffT = 1, menuT = 0;
-  function menu(dt) { menuT += dt; var y = 0.5 + Math.sin(menuT * 0.06) * 0.35, cam = WD.cam; cam.position.set(Math.sin(y) * 27, 0, D.pos.z + 10 + Math.cos(y) * 27); cam.position.y = WD.height(cam.position.x, cam.position.z) + 2.6; DR.spot('head', a); a.y += 3; cam.lookAt(a); cam.fov = cam.aspect < 1 ? 70 : 52; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
+  function menu(dt) { menuT += dt; var y = 0.5 + Math.sin(menuT * 0.06) * 0.35, cam = WD.cam; cam.position.set(Math.sin(y) * 27, 0, D.pos.z + 10 + Math.cos(y) * 27); cam.position.y = WD.height(cam.position.x, cam.position.z) + 2.6; DR.spot('head', a); a.y += 3; cam.lookAt(a); WD.film(0.55, cam.position.distanceTo(a)); cam.fov = cam.aspect < 1 ? 70 : 52; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
   // 용의 발걸음과 날갯짓이 전장을 흔든다
   DR.onstep = function () { DR.spot(Math.random() < 0.5 ? 'footL' : 'footR', a); ground(a, 0.2); WD.puff(a, { n: 6, v: 5, s: 1, grow: 3, d: 1, a: 0.35, flat: 1 }); jolt(a, 0.35); say('stomp'); };
   DR.onflap = function () { if (D.alt > 16) { say('flap'); return; } ground(a.copy(D.pos), 0.4); WD.puff(a, { n: 16, v: 20, s: 1.6, grow: 6, d: 1.3, a: 0.28, flat: 1, jit: 9 }); say('flap'); };
